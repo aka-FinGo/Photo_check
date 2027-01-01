@@ -23,7 +23,8 @@ Ushbu hujjat loyihadagi har bir funksiya, rejim, imo-ishora (gesture) va tugmala
 
 ---
 
-## 2. 🎴 1:1 Original Slidebox Pro (Saralash Rejimi)
+## 2. 🎴 Slidebox Pro (Vaqtincha yashirilgan — `ENABLE_SLIDEBOX = false`)
+> **Eslatma:** Slidebox kodi o'chirilmagan, `AppFeatures.ENABLE_SLIDEBOX` (Android) va `ENABLE_SLIDEBOX` (`web-demo/app.js`) orqali vaqtincha yashirilgan. `true` qiymatga o'tkazilsa qayta faollashadi.
 | Funksiya / Element | Qanday Ishlaydi? | Qayerda? |
 |---|---|---|
 | **Tepaga Surish (Swipe UP to Trash)** | Kartochkani tepaga surish (`offsetY < -50f`) orqali darhol savatga / o'chirish navbatiga o'tkazish. | `SlideboxCardDeck` |

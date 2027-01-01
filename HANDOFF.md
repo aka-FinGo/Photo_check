@@ -1,53 +1,56 @@
-# 📱 PhotoCheck Kids & 1:1 Slidebox Pro — Loyiha Holati va Arxitekturasi (HANDOFF)
+# PhotoCheck Kids — Loyiha Holati va Arxitekturasi (HANDOFF)
 
-> **Last Updated**: 2026-10-01 20:34 UTC  
-> **Status**: GitHub `origin/main` to'liq sinxronlashtirildi (v1.0.77 gacha). Kids Rejimidagi Taymer tugaganda Uxlash Ekrani chiqmaslik muammosi aniqlandi.
+> **Last Updated**: 2027-01-01
+> **Status**: v2.1 Pro UI/UX dizayni (`OLED Dark` + `Soft Light`), Slidebox vaqtincha yashirildi (`ENABLE_SLIDEBOX = false`), `web-demo/` sinxronlashtirildi.
 
 ---
 
 ## 1. Loyiha Holati va Umumiy Ma'lumot
-* **Loyiha nomi:** PhotoCheck (1:1 Original Slidebox Sorter + Kids Safe Gallery & Parental Control)
+* **Loyiha nomi:** PhotoCheck (Bolalar uchun Xavfsiz Galereya + Ota-ona Nazorati)
 * **Paket nomi:** `com.fingo.photocheck`
+* **Git holati:** `origin/main` bilan sinxron (`1979c65` ustida yangi v2.1 o'zgarishlar — hali push qilinmagan).
 * **Jonli Havolalar (GitHub Pages):**
-  - **Asosiy Landing Page:** [https://aka-fingo.github.io/Photo_check/](https://aka-fingo.github.io/Photo_check/)
-  - **Mobil Interaktiv Demo:** [https://aka-fingo.github.io/Photo_check/web-demo/](https://aka-fingo.github.io/Photo_check/web-demo/)
+  - Asosiy Landing Page: [https://aka-fingo.github.io/Photo_check/](https://aka-fingo.github.io/Photo_check/)
+  - Mobil Interaktiv Demo: [https://aka-fingo.github.io/Photo_check/web-demo/](https://aka-fingo.github.io/Photo_check/web-demo/)
 
 ---
 
-## 2. Aniqlangan Muammo: Kids Taymeri Nolga Kelganda Uxlash Ekrani Chiqmayotgani Sababi
-* **Fayl:** `android-app/app/src/main/java/com/fingo/photocheck/ui/PhotoCheckApp.kt` (qator 109-119).
-* **Tub sababi:**
-  ```kotlin
-  LaunchedEffect(remainingSeconds, isKidsMode, isClassicModeActive) {
-      if (isKidsMode && !isClassicModeActive && remainingSeconds > 0) {
-          delay(1000L)
-          remainingSeconds--
-          if (remainingSeconds <= 0L) {
-              isTimerExpired = true
-          }
-      } else {
-          isTimerExpired = false
-      }
-  }
-  ```
-  1. `remainingSeconds` 1 dan 0 ga o'tganda `isTimerExpired = true` bo'ladi.
-  2. Ammo `remainingSeconds` qiymati o'zgargani uchun Compose `LaunchedEffect(remainingSeconds, ...)` ni darhol bekor qilib, yangitdan 0 qiymati bilan chaqiradi.
-  3. Yangi chaqiruvda `remainingSeconds > 0` sharti yolg'on bo'lib, `else` bloki ishga tushadi: `isTimerExpired = false`.
-  4. Natijada `KidsSleepLockedScreen` (🌙 "Uxlash va dam olish vaqti!") 1 millisekundda yopilib ketadi va bola galereyadan cheksiz foydalanishda davom etadi.
-  5. Shuningdek `timerLimitMinutes == 0` (Cheksiz) bo'lganda headerda `00:00` qizil chiqib qolish xatosi mavjud.
+## 2. Bajarilgan v2.1 O'zgarishlar
+
+### 2.1. Slidebox rejimini vaqtincha yashirish (Zero-Deletion)
+- `android-app/.../ui/config/AppFeatures.kt` yaratildi (`const val ENABLE_SLIDEBOX = false`).
+- `PhotoCheckApp.kt`, `MainActivity.kt` va `ParentSettingsScreen.kt` shu flag orqali boshqariladi — ilova to'g'ridan-to'g'ri **Bolalar uchun xavfsiz galereya** da ochiladi, Slidebox kodi o'chirilmagan (istalgan payt `true` qilib qaytarish mumkin).
+- `web-demo/app.js` va `web-demo/index.html` da ham `ENABLE_SLIDEBOX = false` va tegishli kartalar yashirildi.
+
+### 2.2. Yagona Dizayn Tizimi (`OLED Dark` + `Soft Light`)
+- `ui/theme/Theme.kt`: haqiqiy **OLED Dark** (`#05070B`) va **Soft Light** (`#F6F7FA`) palitralari, `PhotoCheckColors` (`LocalPhotoCheckColors`), `PhotoCheckTypography` va `PhotoCheckShapes` qo'shildi.
+- `res/values/themes.xml` (Light) va `res/values-night/themes.xml` (Dark) yaratildi.
+- `res/values/strings.xml`: Kids Gallery, Sleep Screen va Parent Settings asosiy matnlari chiqarildi.
+- `MainActivity.kt`: `MaterialTheme.colorScheme.background` ulandi, toastlardagi emojilar tozalandi.
+
+### 2.3. Bolalar Galereyasi (Kids Safe Gallery v2.1)
+- **Yangi modullar:**
+  - `ui/kids/KidsFloatingNavBar.kt` — shaffof suzuvchi pastki kapsula bar (`Lentasi` | `Albomlar` | `Qulf`, `48dp` bosish hududi).
+  - `ui/kids/KidsAlbumCardsView.kt` — qatlamli (stacked) albom kartalari (real muqova, video kadr decoder, gradient scrim, soni nishoni).
+  - `ui/kids/KidsSleepLockedScreen.kt` — sokin tungi uxlash ekrani (nol-emoji vektor oy + barmoq izi tugmasi).
+- `ui/kids/KidsSafeGalleryScreen.kt`: minimal editorial header, sana bo'yicha guruhlash (`Bugun`, `Kecha`, oy/yil), birinchi guruhda 2x2 Bento hero qatori, `KidsSystemGalleryViewer` tepa paneli va yon tugmalari `48dp` frosted glass uslubiga o'tkazildi (mavjud swipe/pinch/double-tap/back-scroll mantiqi to'liq saqlangan).
+
+### 2.4. Ota-ona Sozlamalari (`ParentSettingsScreen.kt`)
+- 3 ustunli Bento KPI (`Albom` · `Fayl` · `Taymer`), real albom muqovalari (44dp thumbnail), qo'lda taymer kiritish dialogida tekshiruv va inline xato (`0..1440`), Slidebox tugma/yo'riqnomasi `showSlideboxOption` ortida yashirilgan, emojilar o'rniga `Icons.Rounded.*`.
+
+### 2.5. Web Demo (`web-demo/`)
+- `web-demo/index.html`, `style.css`, `app.js`: OLED Dark / Soft Light almashtirish tugmasi, suzuvchi glass pill bar, qatlamli albom kartalari ekrani, Slidebox kartalari yashirildi, structural emojilar tozalandi.
 
 ---
 
-## 3. Tuzatish Rejasi (Action Plan):
-- [ ] `PhotoCheckApp.kt` dagi taymerni `while(remainingSeconds > 0)` sikliga o'tkazish va `LaunchedEffect` kalitidan `remainingSeconds` ni olib tashlash.
-- [ ] Vaqt 0 ga yetganda `isTimerExpired = true` holatini qat'iy saqlab qolish va faqat ota-ona biometrika bilan ochgandagina tiklash.
-- [ ] `KidsSafeHeader` da `timerLimitMinutes == 0` holati uchun `∞ Cheksiz` nishonini chiqarish.
-- [ ] Web Demo (`web-demo/app.js`) da ham taymer va uxlash ekranini to'liq sinxron tekshirish.
-- [ ] GitHub Actions orqali yangi reliz APK sini build qilish.
+## 3. Tekshiruv Natijalari
+- `node -c web-demo/app.js`: **OK**.
+- Python Kotlin lexer (barcha 9 ta tahrirlangan/yangi `.kt` faylda qavs/figurali qavs balansi): **0 / 0 OK**.
+- **Cheklov:** Lokal mashinada `java`, `gradle` va Android SDK o'rnatilmagan. Shu sababli APK build faqat **GitHub Actions CI/CD** orqali tekshiriladi.
 
 ---
 
-## 4. Resumption Command
-```bash
-cd /home/kali/Photo_check
-```
+## 4. Keyingi Qadamlar
+1. `iRealBy_3D` ruxsati bilan v2.1 o'zgarishlarni GitHub `main` ga commit/push qilish va GitHub Actions APK build natijasini tekshirish.
+2. Kerak bo'lsa, real telefondagi `OLED Dark` va `Soft Light` ko'rinishini sinab, mayda sayqallar kiritish.
+3. Agar kelajakda iOS + Android uchun Flutter varianti qurilsa, `@aka_FinGo` yuborgan `flutter-native-interop-imkoniyatlar.md` (JNIgen / FFIgen / Pigeon preview) qo'llanmasidan foydalanish.

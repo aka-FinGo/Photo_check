@@ -42,6 +42,7 @@ import com.fingo.photocheck.data.KidsPreferencesManager
 import com.fingo.photocheck.model.MediaItem
 import com.fingo.photocheck.model.MediaType
 import com.fingo.photocheck.repository.MediaRepository
+import com.fingo.photocheck.ui.config.AppFeatures
 import com.fingo.photocheck.ui.kids.KidsSafeGalleryScreen
 import com.fingo.photocheck.ui.parent.ParentSettingsScreen
 import com.fingo.photocheck.update.UpdateDialog
@@ -74,14 +75,14 @@ fun PhotoCheckApp(
     val kidsPrefs = remember { KidsPreferencesManager(context) }
     val repository = remember { MediaRepository(context) }
 
-    var isKidsMode by remember { mutableStateOf(kidsPrefs.isKidsMode) }
+    var isKidsMode by remember { mutableStateOf(if (AppFeatures.ENABLE_SLIDEBOX) kidsPrefs.isKidsMode else true) }
     var whitelistedAlbums by remember { mutableStateOf(kidsPrefs.whitelistedAlbums) }
     var timerLimitMinutes by remember { mutableIntStateOf(kidsPrefs.timerLimitMinutes) }
     var remainingSeconds by remember { mutableLongStateOf(timerLimitMinutes * 60L) }
     var isTimerExpired by remember { mutableStateOf(false) }
 
     var showParentSettings by remember { mutableStateOf(false) }
-    var isClassicModeActive by remember { mutableStateOf(!kidsPrefs.isKidsMode) }
+    var isClassicModeActive by remember { mutableStateOf(AppFeatures.ENABLE_SLIDEBOX && !kidsPrefs.isKidsMode) }
 
     // Control Immersive Sticky Fullscreen in Kids Mode
     LaunchedEffect(isKidsMode, isClassicModeActive, showParentSettings) {
@@ -266,14 +267,17 @@ fun PhotoCheckApp(
                 isTimerExpired = false
             },
             onOpenClassicMode = {
-                isClassicModeActive = true
-                showParentSettings = false
+                if (AppFeatures.ENABLE_SLIDEBOX) {
+                    isClassicModeActive = true
+                    showParentSettings = false
+                }
             },
+            showSlideboxOption = AppFeatures.ENABLE_SLIDEBOX,
             onClose = {
                 showParentSettings = false
             }
         )
-    } else if (isKidsMode && !isClassicModeActive) {
+    } else if (!AppFeatures.ENABLE_SLIDEBOX || (isKidsMode && !isClassicModeActive)) {
         // 👶 KIDS SAFE GALLERY SCREEN
         KidsSafeGalleryScreen(
             mediaList = mediaList,

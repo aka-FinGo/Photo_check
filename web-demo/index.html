@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0A0A0F">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>PhotoCheck Kids & 1:1 Slidebox Sorter</title>
+    <title>PhotoCheck — Bolalar Uchun Xavfsiz Galereya</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,24 +45,26 @@
                 </div>
             </div>
 
-            <!-- Kids Mode Top Header -->
+            <!-- Kids Mode Top Header (v2.1 Minimal Editorial) -->
             <header class="kids-header" id="kids-header">
                 <div class="header-left">
-                    <div class="kids-brand-box">🎈</div>
                     <div class="kids-brand-info">
-                        <span class="kids-brand-title">PhotoCheck</span>
                         <span class="kids-brand-badge" id="kids-status-indicator">
                             <span class="status-dot"></span> BOLALAR REJIMI
                         </span>
+                        <span class="kids-brand-title" id="kids-header-title">Galereya</span>
                     </div>
                 </div>
                 <div class="header-right">
+                    <button class="btn-parent-shield" id="btn-theme-toggle" title="OLED Dark / Soft Light">
+                        <i class="fas fa-moon" id="theme-toggle-icon"></i>
+                    </button>
                     <button class="kiosk-header-chip" id="btn-kids-kiosk-toggle" title="Ekranga Qadash / Bekor Qilish">
                         <i class="fas fa-lock-open" id="kids-kiosk-icon"></i>
                         <span id="kids-kiosk-text">Qadash</span>
                     </button>
                     <div class="timer-pill" id="kids-timer-pill" title="Ekran vaqti">
-                        <i class="fas fa-hourglass-half"></i>
+                        <i class="fas fa-clock"></i>
                         <span id="kids-timer-text">29:59</span>
                     </div>
                     <button class="btn-parent-shield" id="btn-parent-shield" title="Ota-ona sozlamalari">
@@ -75,9 +77,9 @@
             <div class="kids-pinned-ribbon hidden" id="kids-pinned-ribbon">
                 <div class="ribbon-text">
                     <span class="status-dot green"></span>
-                    <span>Ekran qadalgan: Chiqish barmoq izi bilan himoyalangan 🔒</span>
+                    <span>Ekran qadalgan — chiqish himoyalangan</span>
                 </div>
-                <button class="btn-ribbon-unpin" id="btn-ribbon-unpin">Yechish 🔓</button>
+                <button class="btn-ribbon-unpin" id="btn-ribbon-unpin">Yechish</button>
             </div>
 
             <!-- 1:1 Slidebox Top Header (Pro mode) -->
@@ -108,10 +110,10 @@
 
             <!-- Folder Chips Bar for Kids -->
             <div class="folder-bar" id="kids-folder-bar">
-                <button class="chip active" data-folder="all">🌈 Barchasi</button>
-                <button class="chip" data-folder="Cartoons">🎬 Multfilmlar</button>
-                <button class="chip" data-folder="Animals">🐱 Hayvonlar</button>
-                <button class="chip" data-folder="Camera">📷 Kamera</button>
+                <button class="chip active" data-folder="all">Barchasi</button>
+                <button class="chip" data-folder="Cartoons">Multfilmlar</button>
+                <button class="chip" data-folder="Animals">Hayvonlar</button>
+                <button class="chip" data-folder="Camera">Kamera</button>
             </div>
 
             <!-- Screen 1: Kids Gallery (Active Default) -->
@@ -123,14 +125,38 @@
                 </div>
             </div>
 
+            <!-- Screen 1b: Stacked Album Cards View (v2.1) -->
+            <div id="screen-kids-albums" class="app-screen hidden">
+                <div class="kids-albums-content">
+                    <div class="kids-albums-grid" id="kids-albums-grid">
+                        <!-- Dynamic Stacked Album Cards -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detached Floating Glass Pill Bottom Navigation (v2.1) -->
+            <nav class="kids-floating-nav" id="kids-floating-nav" aria-label="Asosiy navigatsiya">
+                <button class="floating-nav-btn active" id="nav-kids-feed" type="button">
+                    <i class="fas fa-images"></i>
+                    <span>Lentasi</span>
+                </button>
+                <button class="floating-nav-btn" id="nav-kids-albums" type="button">
+                    <i class="fas fa-folder"></i>
+                    <span class="nav-label">Albomlar</span>
+                </button>
+                <button class="floating-nav-btn nav-lock-btn" id="nav-kids-parent" type="button" title="Ota-ona qulfi">
+                    <i class="fas fa-lock"></i>
+                </button>
+            </nav>
+
             <!-- Screen 2: Kids Sleep Locked Screen (when timer finishes) -->
             <div id="screen-kids-sleep" class="app-screen hidden">
                 <div class="sleep-content">
-                    <div class="moon-icon" title="Shirin tushlar">🌙</div>
-                    <h2>Uxlash va dam olish vaqti bo'ldi! ✨</h2>
-                    <p>Bugungi tomosha vaqti tugadi. Ko'zlaringizni dam oldiring! 🧸</p>
+                    <div class="moon-icon" title="Dam olish vaqti"><i class="fas fa-moon"></i></div>
+                    <h2>Dam olish vaqti</h2>
+                    <p>Bugungi tomosha vaqti tugadi. Ko'zlaringizni dam oldiring.</p>
                     <button class="btn btn-unlock-parent" id="btn-sleep-unlock" title="Barmoq izi orqali ochish">
-                        <i class="fas fa-fingerprint"></i> <span>Ota-ona uchun ochish 🔑</span>
+                        <i class="fas fa-fingerprint"></i> <span>Ota-ona ochishi</span>
                     </button>
                 </div>
             </div>
@@ -212,7 +238,7 @@
                         <button class="btn-drawer-hamburger" id="btn-open-drawer" title="Gamburger Menyusi">
                             <i class="fas fa-bars"></i>
                         </button>
-                        <h2>🛡️ Ota-ona Boshqaruvi</h2>
+                        <h2>Ota-ona Paneli</h2>
                         <button class="btn-back-parent" id="btn-close-parent-settings" style="margin-left:auto;">
                             <i class="fas fa-times"></i>
                         </button>
@@ -232,10 +258,10 @@
                         </div>
                     </div>
 
-                    <div class="setting-card">
+                    <div class="setting-card hidden" data-feature="slidebox">
                         <div class="setting-row">
                             <div>
-                                <h3>👶 Bolalar Rejimi (Kids Safe)</h3>
+                                <h3>Bolalar Rejimi (Kids Safe)</h3>
                                 <p>O'chirish, tahrirlash va ulashish to'liq taqiqlanadi.</p>
                             </div>
                             <label class="switch">
@@ -245,8 +271,8 @@
                         </div>
                     </div>
 
-                    <div class="setting-card">
-                        <h3>🎴 1:1 Slidebox Pro (Klassik)</h3>
+                    <div class="setting-card hidden" data-feature="slidebox">
+                        <h3>1:1 Slidebox Pro (Klassik)</h3>
                         <p>Swipe up to Trash, pastki albomlar paneli va savat.</p>
                         <button class="btn btn-pro-launch" id="btn-launch-pro">
                             Slidebox Pro Rejimiga O'tish
@@ -256,19 +282,19 @@
                     <div class="setting-card">
                         <div class="setting-row">
                             <div>
-                                <h3>📌 Ekran Qadash (Kiosk Rejimi)</h3>
+                                <h3>Ekranni Qadash (Kiosk)</h3>
                                 <p>Home va Ilovalar ro'yxatini qulflaydi. Bola ilovadan chiqib ketolmaydi.</p>
                             </div>
                             <span class="badge" id="kiosk-status-badge" style="display: none; background: rgba(16, 185, 129, 0.2); color: #10b981;">Qadalgan</span>
                         </div>
                         <button class="btn btn-outline" id="btn-toggle-kiosk" style="margin-top: 10px; width: 100%;">
-                            <i class="fas fa-lock"></i> <span id="kiosk-btn-text">Ilovani Ekranga Qadash 📌</span>
+                            <i class="fas fa-lock"></i> <span id="kiosk-btn-text">Ilovani Ekranga Qadash</span>
                         </button>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
-                            <h3>⏳ Ekran Vaqti Taymeri</h3>
+                            <h3>Ekran Vaqti Taymeri</h3>
                             <button class="btn-link" id="btn-reset-timer">Qayta Boshlash</button>
                         </div>
                         <div class="timer-chips" style="display: flex; flex-wrap: wrap; gap: 6px;">
@@ -279,13 +305,13 @@
                             <button class="timer-chip" data-min="25">25 daq</button>
                             <button class="timer-chip active" data-min="30">30 daq</button>
                             <button class="timer-chip" data-min="0">Cheksiz</button>
-                            <button class="timer-chip" id="btn-custom-timer-web">✏️ Qo'lda...</button>
+                            <button class="timer-chip" id="btn-custom-timer-web"><i class="fas fa-pen"></i> Qo'lda</button>
                         </div>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-header-block">
-                            <h3>📁 Ruxsat Berilgan Albomlar</h3>
+                            <h3>Ruxsat Berilgan Albomlar</h3>
                             <p>Bolaga faqat tanlangan albomlar ko'rinadi:</p>
                         </div>
                         <div class="bulk-album-actions-row">

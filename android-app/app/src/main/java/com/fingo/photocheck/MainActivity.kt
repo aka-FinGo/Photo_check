@@ -14,10 +14,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.fingo.photocheck.auth.BiometricAuthManager
@@ -25,6 +25,7 @@ import com.fingo.photocheck.data.KidsPreferencesManager
 import com.fingo.photocheck.model.MediaItem
 import com.fingo.photocheck.repository.MediaRepository
 import com.fingo.photocheck.ui.PhotoCheckApp
+import com.fingo.photocheck.ui.config.AppFeatures
 import com.fingo.photocheck.ui.theme.PhotoCheckTheme
 import kotlinx.coroutines.launch
 
@@ -57,7 +58,7 @@ class MainActivity : FragmentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 startLockTask()
                 isScreenPinnedState.value = true
-                Toast.makeText(this, "Ilova ekranga qadandi (Kiosk Rejimi) 📌", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Ilova ekranga qadandi (Kiosk rejimi)", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             Toast.makeText(this, "Ekranni qadash imkoni bo'lmadi: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
@@ -69,7 +70,7 @@ class MainActivity : FragmentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 stopLockTask()
                 isScreenPinnedState.value = false
-                Toast.makeText(this, "Ekranni qadash bekor qilindi 🔓", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Ekranni qadash bekor qilindi", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             // ignore
@@ -115,7 +116,7 @@ class MainActivity : FragmentActivity() {
             PhotoCheckTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF0A0A0F)
+                    color = MaterialTheme.colorScheme.background
                 ) {
                     PhotoCheckApp(
                         mediaList = mediaListState.value,
@@ -158,7 +159,7 @@ class MainActivity : FragmentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // Any back press that could exit or change state asks for biometrics in Kids Mode
-                if (kidsPrefs.isKidsMode) {
+                if (kidsPrefs.isKidsMode || !AppFeatures.ENABLE_SLIDEBOX) {
                     BiometricAuthManager.authenticate(
                         activity = this@MainActivity,
                         title = "Ilovadan Chiqish",
@@ -186,7 +187,7 @@ class MainActivity : FragmentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // When home button is pressed or app is minimized in Kids Mode
-        if (kidsPrefs.isKidsMode) {
+        if (kidsPrefs.isKidsMode || !AppFeatures.ENABLE_SLIDEBOX) {
             shouldLockOnResume = true
         }
     }
@@ -196,7 +197,7 @@ class MainActivity : FragmentActivity() {
         loadMedia()
 
         // Require Biometric authentication if app was backgrounded
-        if (shouldLockOnResume && kidsPrefs.isKidsMode) {
+        if (shouldLockOnResume && (kidsPrefs.isKidsMode || !AppFeatures.ENABLE_SLIDEBOX)) {
             shouldLockOnResume = false
             BiometricAuthManager.authenticate(
                 activity = this,

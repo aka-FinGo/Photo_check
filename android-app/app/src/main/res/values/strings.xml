@@ -1,3 +1,67 @@
 <resources>
     <string name="app_name">PhotoCheck</string>
+
+    <!-- Kids Gallery -->
+    <string name="kids_title_gallery">Galereya</string>
+    <string name="kids_title_albums">Albomlar</string>
+    <string name="kids_status_pinned">Qadalgan · Xavfsiz</string>
+    <string name="kids_status_safe">Bolalar rejimi</string>
+    <string name="kids_nav_feed">Lentasi</string>
+    <string name="kids_nav_albums">Albomlar</string>
+    <string name="kids_nav_parent">Qulf</string>
+    <string name="kids_filter_all">Barchasi</string>
+    <string name="kids_date_today">Bugun</string>
+    <string name="kids_date_yesterday">Kecha</string>
+    <string name="kids_pinned_banner">Ekran qadalgan — chiqish himoyalangan</string>
+    <string name="kids_unpin_action">Yechish</string>
+    <string name="kids_pin_action">Qadash</string>
+    <string name="kids_pinned_label">Qadalgan</string>
+    <string name="kids_timer_unlimited">Cheksiz</string>
+    <string name="kids_empty_title">Hozircha rasm yoki videolar yo\'q</string>
+    <string name="kids_empty_subtitle">Ota-onangiz ruxsat bergan albomlar shu yerda ko\'rinadi.</string>
+    <string name="kids_albums_count_format">%1$d ta ruxsat etilgan</string>
+    <string name="kids_albums_empty_title">Albomlar topilmadi</string>
+    <string name="kids_albums_empty_subtitle">Ota-ona sozlamalaridan ruxsat etilgan albomlarni tanlang.</string>
+    <string name="kids_files_count_format">%1$d ta fayl</string>
+    <string name="kids_media_photos_videos">Rasm va video</string>
+    <string name="kids_media_videos_only">Video to\'plam</string>
+    <string name="kids_media_photos_only">Rasm to\'plam</string>
+
+    <!-- Sleep Screen -->
+    <string name="sleep_badge">Vaqt tugadi · 00:00</string>
+    <string name="sleep_title">Dam olish vaqti</string>
+    <string name="sleep_subtitle">Bugungi tomosha vaqti tugadi. Ko\'zlaringizni dam oldiring.</string>
+    <string name="sleep_unlock_btn">Ota-ona ochishi</string>
+    <string name="sleep_unlock_hint">Barmoq izi yoki PIN orqali</string>
+
+    <!-- Parent Settings -->
+    <string name="parent_title">Sozlamalar</string>
+    <string name="parent_done">Tayyor</string>
+    <string name="parent_center_title">Ota-ona Boshqaruv Markazi</string>
+    <string name="parent_kpi_albums">Albom</string>
+    <string name="parent_kpi_files">Fayl</string>
+    <string name="parent_kpi_timer">Taymer</string>
+    <string name="parent_timer_title">Ekran vaqti</string>
+    <string name="parent_timer_reset">Qayta boshlash</string>
+    <string name="parent_timer_manual">Qo\'lda vaqt kiritish</string>
+    <string name="parent_pin_title">Ekranni qadash</string>
+    <string name="parent_pin_subtitle">Home va Recents tugmalarini bloklaydi</string>
+    <string name="parent_pin_enable">Ilovani ekranga qadash</string>
+    <string name="parent_pin_disable">Qadashni bekor qilish</string>
+    <string name="parent_albums_title">Ruxsat etilgan albomlar</string>
+    <string name="parent_albums_subtitle">Bolaga faqat tanlangan albomlar ko\'rinadi</string>
+    <string name="parent_select_all">Barchasini tanlash</string>
+    <string name="parent_clear_all">Bekor qilish</string>
+    <string name="parent_albums_empty">Qurilmadan albomlar topilmadi.</string>
+    <string name="parent_kids_mode_title">Bolalar rejimi</string>
+    <string name="parent_kids_mode_subtitle">O\'chirish, tahrirlash va ulashish yopiq. Faqat ruxsat etilgan albomlar ko\'rinadi.</string>
+    <string name="parent_drawer_settings">Xavfsizlik sozlamalari</string>
+    <string name="parent_drawer_guide">Qo\'llanma</string>
+    <string name="parent_drawer_update">Dastur yangilanishi</string>
+    <string name="parent_drawer_about">Dastur haqida</string>
+    <string name="parent_drawer_donate">Qo\'llab-quvvatlash</string>
+    <string name="action_cancel">Bekor qilish</string>
+    <string name="action_save">Saqlash</string>
+    <string name="action_close">Yopish</string>
+    <string name="action_ok">Tushunarli</string>
 </resources>

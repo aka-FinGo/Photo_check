@@ -5,6 +5,7 @@ import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +14,7 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -23,6 +25,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ArrowForwardIos
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,8 +46,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -44,9 +57,56 @@ import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
+import com.fingo.photocheck.R
 import com.fingo.photocheck.model.MediaItem
 import com.fingo.photocheck.model.MediaType
+import com.fingo.photocheck.ui.theme.PhotoCheckThemeTokens
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private data class IndexedMediaItem(
+    val globalIndex: Int,
+    val item: MediaItem
+)
+
+private data class MediaDateGroup(
+    val label: String,
+    val items: List<IndexedMediaItem>
+)
+
+private fun groupMediaByDate(
+    items: List<MediaItem>,
+    todayLabel: String,
+    yesterdayLabel: String
+): List<MediaDateGroup> {
+    if (items.isEmpty()) return emptyList()
+
+    val todayCal = Calendar.getInstance()
+    val yesterdayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val monthFormat = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+
+    val buckets = LinkedHashMap<String, MutableList<IndexedMediaItem>>()
+
+    items.forEachIndexed { index, media ->
+        val millis = if (media.dateAdded > 10_000_000_000L) media.dateAdded else media.dateAdded * 1000L
+        val itemCal = Calendar.getInstance().apply { timeInMillis = millis }
+
+        val label = when {
+            itemCal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR) &&
+                itemCal.get(Calendar.DAY_OF_YEAR) == todayCal.get(Calendar.DAY_OF_YEAR) -> todayLabel
+            itemCal.get(Calendar.YEAR) == yesterdayCal.get(Calendar.YEAR) &&
+                itemCal.get(Calendar.DAY_OF_YEAR) == yesterdayCal.get(Calendar.DAY_OF_YEAR) -> yesterdayLabel
+            else -> monthFormat.format(Date(millis)).replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        }
+
+        buckets.getOrPut(label) { mutableListOf() }.add(IndexedMediaItem(index, media))
+    }
+
+    return buckets.map { (label, list) -> MediaDateGroup(label, list) }
+}
 
 @Composable
 fun KidsSafeGalleryScreen(
@@ -61,6 +121,11 @@ fun KidsSafeGalleryScreen(
     onOpenParentSettings: () -> Unit,
     onUnlockTimerRequest: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val todayLabel = stringResource(R.string.kids_date_today)
+    val yesterdayLabel = stringResource(R.string.kids_date_yesterday)
+
+    var selectedTab by remember { mutableStateOf(KidsTab.FEED) }
     var selectedAlbumFilter by remember { mutableStateOf("BARCHASI") }
     var viewingItemIndex by remember { mutableStateOf<Int?>(null) }
     val gridState = rememberLazyGridState()
@@ -73,51 +138,48 @@ fun KidsSafeGalleryScreen(
         }
     }
 
-    // Filter media items to only those in whitelisted albums
-    val filteredMedia = remember(mediaList, whitelistedAlbums, selectedAlbumFilter) {
-        val allowed = if (whitelistedAlbums.isEmpty()) {
+    // Allowed media strictly limited to parent-whitelisted albums
+    val allowedMedia = remember(mediaList, whitelistedAlbums) {
+        if (whitelistedAlbums.isEmpty()) {
             mediaList
         } else {
             mediaList.filter { it.bucketName in whitelistedAlbums }
         }
+    }
 
+    val filteredMedia = remember(allowedMedia, selectedAlbumFilter) {
         if (selectedAlbumFilter == "BARCHASI") {
-            allowed
+            allowedMedia
         } else {
-            allowed.filter { it.bucketName.equals(selectedAlbumFilter, ignoreCase = true) }
+            allowedMedia.filter { it.bucketName.equals(selectedAlbumFilter, ignoreCase = true) }
         }
     }
 
-    // Available whitelisted album tabs
-    val availableTabs = remember(mediaList, whitelistedAlbums) {
+    val dateGroups = remember(filteredMedia, todayLabel, yesterdayLabel) {
+        groupMediaByDate(filteredMedia, todayLabel, yesterdayLabel)
+    }
+
+    val availableTabs = remember(allowedMedia, whitelistedAlbums) {
         val albums = if (whitelistedAlbums.isEmpty()) {
-            mediaList.map { it.bucketName }.distinct().sorted()
+            allowedMedia.map { it.bucketName }.filter { it.isNotBlank() }.distinct().sorted()
         } else {
             whitelistedAlbums.sorted()
         }
         listOf("BARCHASI") + albums
     }
 
+    val albumsCount = remember(allowedMedia) {
+        allowedMedia.map { it.bucketName }.filter { it.isNotBlank() }.distinct().size
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0F172A),
-                        Color(0xFF1E1B4B),
-                        Color(0xFF0F172A)
-                    )
-                )
-            )
+            .background(colorScheme.background)
     ) {
         if (isTimerExpired) {
-            // Sleep / Timer Locked Screen
-            KidsSleepLockedScreen(
-                onUnlock = onUnlockTimerRequest
-            )
+            KidsSleepLockedScreen(onUnlock = onUnlockTimerRequest)
         } else if (viewingItemIndex != null && filteredMedia.isNotEmpty()) {
-            // 1:1 System Gallery (Mi Gallery Style) Fullscreen Pager Viewer with Zoom
             val initialIndex = viewingItemIndex!!.coerceIn(0, filteredMedia.size - 1)
             KidsSystemGalleryViewer(
                 mediaList = filteredMedia,
@@ -130,10 +192,18 @@ fun KidsSafeGalleryScreen(
                 }
             )
         } else {
-            // Kids Main Screen (Album Grid)
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top Safe Header
                 KidsSafeHeader(
+                    title = if (selectedTab == KidsTab.FEED) {
+                        stringResource(R.string.kids_title_gallery)
+                    } else {
+                        stringResource(R.string.kids_title_albums)
+                    },
+                    subtitleOverride = if (selectedTab == KidsTab.ALBUMS) {
+                        stringResource(R.string.kids_albums_count_format, albumsCount)
+                    } else {
+                        null
+                    },
                     remainingSeconds = remainingSeconds,
                     timerLimitMinutes = timerLimitMinutes,
                     isScreenPinned = isScreenPinned,
@@ -142,132 +212,311 @@ fun KidsSafeGalleryScreen(
                     onOpenSettings = onOpenParentSettings
                 )
 
-                // Whitelisted Album Filter Chips
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(availableTabs) { tab ->
-                        val isSelected = tab.equals(selectedAlbumFilter, ignoreCase = true)
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) Color(0xFFF59E0B) else Color(0xFF1E293B),
-                            modifier = Modifier.clickable { selectedAlbumFilter = tab }
-                        ) {
-                            Text(
-                                text = if (tab == "BARCHASI") "🌈 Barchasi" else "📁 $tab",
-                                color = if (isSelected) Color.Black else Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Grid View of Safe Photos & Videos
-                if (filteredMedia.isNotEmpty()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        state = gridState,
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                if (selectedTab == KidsTab.ALBUMS) {
+                    KidsAlbumCardsView(
+                        mediaList = allowedMedia,
+                        onAlbumClick = { albumName ->
+                            selectedAlbumFilter = albumName
+                            selectedTab = KidsTab.FEED
+                        },
                         modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    // Whitelisted Album Filter Pills
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsIndexed(filteredMedia, key = { _, item -> item.id }) { index, item ->
-                            Card(
-                                shape = RoundedCornerShape(22.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                        items(availableTabs) { tab ->
+                            val isSelected = tab.equals(selectedAlbumFilter, ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = if (isSelected) colorScheme.onBackground else colorScheme.surfaceVariant,
+                                border = if (isSelected) null else BorderStroke(1.dp, PhotoCheckThemeTokens.colors.border),
                                 modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .clickable { viewingItemIndex = index }
+                                    .height(36.dp)
+                                    .clickable { selectedAlbumFilter = tab }
                             ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    val context = LocalContext.current
-                                    val imageRequest = remember(item.uri, item.mediaType) {
-                                        ImageRequest.Builder(context)
-                                            .data(item.uri)
-                                            .apply {
-                                                if (item.mediaType == MediaType.VIDEO) {
-                                                    videoFrameMillis(1000L)
-                                                    decoderFactory(VideoFrameDecoder.Factory())
-                                                }
-                                            }
-                                            .crossfade(true)
-                                            .build()
-                                    }
-                                    AsyncImage(
-                                        model = imageRequest,
-                                        contentDescription = item.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (tab == "BARCHASI") stringResource(R.string.kids_filter_all) else tab,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isSelected) colorScheme.background else colorScheme.onSurfaceVariant,
+                                        maxLines = 1
                                     )
-
-                                    // Video indicator & duration
-                                    if (item.mediaType == MediaType.VIDEO) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(8.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color.Black.copy(alpha = 0.7f))
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    Icons.Default.PlayArrow,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFFFDE047),
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(2.dp))
-                                                Text(
-                                                    text = item.formattedDuration.ifEmpty { "Video" },
-                                                    color = Color.White,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
                     }
-                } else {
-                    // Empty whitelisted state
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(24.dp)
+
+                    // Date-grouped Bento Media Grid
+                    if (filteredMedia.isNotEmpty()) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            state = gridState,
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 108.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text("🧸", fontSize = 56.sp)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                "Hozircha rasm yoki videolar yo'q",
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                "Ota-onangiz ruxsat bergan albomlar shu yerda chiqadi.",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center
-                            )
+                            dateGroups.forEachIndexed { groupIdx, group ->
+                                item(
+                                    key = "header_${group.label}",
+                                    span = { GridItemSpan(3) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                start = 2.dp,
+                                                end = 2.dp,
+                                                top = if (groupIdx == 0) 2.dp else 14.dp,
+                                                bottom = 4.dp
+                                            ),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = group.label,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colorScheme.onBackground
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.kids_files_count_format, group.items.size),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                // Featured Bento highlight row on the first group when 3+ items exist
+                                val useBentoHero = groupIdx == 0 && group.items.size >= 3
+                                val gridItems = if (useBentoHero) group.items.drop(3) else group.items
+
+                                if (useBentoHero) {
+                                    item(
+                                        key = "bento_${group.label}",
+                                        span = { GridItemSpan(3) }
+                                    ) {
+                                        KidsBentoHeroRow(
+                                            hero = group.items[0],
+                                            topSide = group.items[1],
+                                            bottomSide = group.items[2],
+                                            onOpenIndex = { viewingItemIndex = it }
+                                        )
+                                    }
+                                }
+
+                                itemsIndexed(
+                                    items = gridItems,
+                                    key = { _, entry -> entry.item.id }
+                                ) { _, entry ->
+                                    KidsMediaGridTile(
+                                        item = entry.item,
+                                        cornerRadius = 14.dp,
+                                        onClick = { viewingItemIndex = entry.globalIndex }
+                                    )
+                                }
+                            }
                         }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(bottom = 96.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(28.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = colorScheme.surfaceVariant,
+                                    modifier = Modifier.size(72.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhotoLibrary,
+                                            contentDescription = null,
+                                            tint = colorScheme.primary,
+                                            modifier = Modifier.size(34.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = stringResource(R.string.kids_empty_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colorScheme.onBackground,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.kids_empty_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Detached Floating Frosted-Glass Pill Bar
+            KidsFloatingNavBar(
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it },
+                onOpenParentLock = onOpenParentSettings,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+    }
+}
+
+@Composable
+private fun KidsBentoHeroRow(
+    hero: IndexedMediaItem,
+    topSide: IndexedMediaItem,
+    bottomSide: IndexedMediaItem,
+    onOpenIndex: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(228.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(2f)
+                .fillMaxSize()
+        ) {
+            KidsMediaGridTile(
+                item = hero.item,
+                cornerRadius = 20.dp,
+                showCaptionOverlay = true,
+                onClick = { onOpenIndex(hero.globalIndex) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            KidsMediaGridTile(
+                item = topSide.item,
+                cornerRadius = 16.dp,
+                onClick = { onOpenIndex(topSide.globalIndex) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            KidsMediaGridTile(
+                item = bottomSide.item,
+                cornerRadius = 16.dp,
+                onClick = { onOpenIndex(bottomSide.globalIndex) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun KidsMediaGridTile(
+    item: MediaItem,
+    cornerRadius: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.aspectRatio(1f),
+    showCaptionOverlay: Boolean = false
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(cornerRadius)
+    val imageRequest = remember(item.uri, item.mediaType) {
+        ImageRequest.Builder(context)
+            .data(item.uri)
+            .apply {
+                if (item.mediaType == MediaType.VIDEO) {
+                    videoFrameMillis(1000L)
+                    decoderFactory(VideoFrameDecoder.Factory())
+                }
+            }
+            .crossfade(true)
+            .build()
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+    ) {
+        AsyncImage(
+            model = imageRequest,
+            contentDescription = item.displayName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (showCaptionOverlay) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.58f))
+                        )
+                    )
+            )
+            Text(
+                text = item.bucketName.ifBlank { item.displayName },
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp)
+            )
+        }
+
+        if (item.mediaType == MediaType.VIDEO) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Black.copy(alpha = 0.62f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(if (showCaptionOverlay) 10.dp else 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    if (item.formattedDuration.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = item.formattedDuration,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
                     }
                 }
             }
@@ -325,7 +574,7 @@ fun KidsSystemGalleryViewer(
             }
         }
 
-        // Clean Neo-Glass Top Bar (Back button & Photo Index counter)
+        // Frosted Glass Top Bar (Back button & Photo Index counter)
         AnimatedVisibility(
             visible = showControls,
             enter = fadeIn(),
@@ -337,47 +586,49 @@ fun KidsSystemGalleryViewer(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)
+                            colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
                         )
                     )
-                    .padding(top = 36.dp, bottom = 16.dp, start = 16.dp, end = 16.dp),
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = { onClose(pagerState.currentPage) },
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1E293B).copy(alpha = 0.85f))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                 ) {
                     Icon(
-                        Icons.Default.ArrowBack,
+                        imageVector = Icons.Rounded.ArrowBackIosNew,
                         contentDescription = "Ortga",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF1E293B).copy(alpha = 0.85f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
-                    modifier = Modifier.height(34.dp)
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                    modifier = Modifier.height(38.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "${pagerState.currentPage + 1} / ${mediaList.size}",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.size(48.dp))
             }
         }
 
@@ -397,16 +648,16 @@ fun KidsSystemGalleryViewer(
                     }
                 },
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1E293B).copy(alpha = 0.8f))
+                    .background(Color.Black.copy(alpha = 0.45f))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
             ) {
                 Icon(
-                    Icons.Default.ArrowBack,
+                    imageVector = Icons.Rounded.ArrowBackIosNew,
                     contentDescription = "Oldingi",
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -427,16 +678,16 @@ fun KidsSystemGalleryViewer(
                     }
                 },
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1E293B).copy(alpha = 0.8f))
+                    .background(Color.Black.copy(alpha = 0.45f))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
             ) {
                 Icon(
-                    Icons.Default.ArrowForward,
+                    imageVector = Icons.Rounded.ArrowForwardIos,
                     contentDescription = "Keyingi",
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -853,182 +1104,176 @@ fun KidsSafeHeader(
     isScreenPinned: Boolean = false,
     onToggleScreenPinning: (Boolean) -> Unit = {},
     onRequestBiometricAuth: (title: String, onSuccess: () -> Unit) -> Unit = { _, s -> s() },
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    title: String = stringResource(R.string.kids_title_gallery),
+    subtitleOverride: String? = null
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val tokens = PhotoCheckThemeTokens.colors
+    val isUnlimited = timerLimitMinutes <= 0
+    val isLowTime = !isUnlimited && remainingSeconds < 180
+    val mins = remainingSeconds / 60
+    val secs = remainingSeconds % 60
+    val formattedTime = if (isUnlimited) {
+        stringResource(R.string.kids_timer_unlimited)
+    } else {
+        String.format(Locale.US, "%02d:%02d", mins, secs)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF0F172A).copy(alpha = 0.95f),
-                        Color(0xFF0A0E17).copy(alpha = 0.85f)
-                    )
-                )
-            )
+            .statusBarsPadding()
+            .padding(top = 8.dp, bottom = 10.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Bottom
         ) {
-            // Left: Compact Brand Pill
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFFFDE047), Color(0xFFF59E0B))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("🎈", fontSize = 18.sp)
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
+            // Left: Editorial title and live status line
+            Column(modifier = Modifier.weight(1f)) {
+                if (subtitleOverride != null) {
                     Text(
-                        "PhotoCheck",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.2).sp
+                        text = subtitleOverride,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
+                } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
-                                .background(if (isScreenPinned) Color(0xFF34D399) else Color(0xFFFDE047))
+                                .background(if (isScreenPinned) tokens.success else colorScheme.primary)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            if (isScreenPinned) "XAVFSIZ QADALGAN" else "BOLALAR REJIMI",
-                            color = if (isScreenPinned) Color(0xFF34D399) else Color(0xFFFDE047),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp
+                            text = if (isScreenPinned) {
+                                stringResource(R.string.kids_status_pinned)
+                            } else {
+                                stringResource(R.string.kids_status_safe)
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isScreenPinned) tokens.success else colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // Right Action Controls (Pill Bar)
+            // Right: Compact pill controls
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Screen Pinning (Kiosk) Mode Toggle Chip
+                // Screen Pinning toggle chip
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isScreenPinned) Color(0xFF065F46) else Color(0xFF1E293B).copy(alpha = 0.85f),
-                    border = androidx.compose.foundation.BorderStroke(
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isScreenPinned) tokens.successSoft else colorScheme.surfaceVariant,
+                    border = BorderStroke(
                         1.dp,
-                        if (isScreenPinned) Color(0xFF34D399) else Color(0xFF38BDF8).copy(alpha = 0.4f)
+                        if (isScreenPinned) tokens.success.copy(alpha = 0.4f) else tokens.border
                     ),
                     modifier = Modifier
-                        .height(32.dp)
+                        .size(40.dp)
                         .clickable {
-                            val actionTitle = if (isScreenPinned) "Qadashni Bekor Qilish" else "Ilovani Ekranga Qadash"
+                            val actionTitle = if (isScreenPinned) "Qadashni bekor qilish" else "Ilovani ekranga qadash"
                             onRequestBiometricAuth(actionTitle) {
                                 onToggleScreenPinning(!isScreenPinned)
                             }
                         }
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp)
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isScreenPinned) Icons.Default.Lock else Icons.Default.LockOpen,
-                            contentDescription = null,
-                            tint = if (isScreenPinned) Color(0xFFE6FFFA) else Color(0xFF38BDF8),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isScreenPinned) "Qadalgan" else "Qadash",
-                            color = if (isScreenPinned) Color(0xFFE6FFFA) else Color(0xFF38BDF8),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            imageVector = if (isScreenPinned) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            contentDescription = if (isScreenPinned) {
+                                stringResource(R.string.kids_pinned_label)
+                            } else {
+                                stringResource(R.string.kids_pin_action)
+                            },
+                            tint = if (isScreenPinned) tokens.success else colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                // Live Countdown Timer Badge
-                val isUnlimited = timerLimitMinutes <= 0
-                val mins = remainingSeconds / 60
-                val secs = remainingSeconds % 60
-                val formattedTime = if (isUnlimited) "∞ Cheksiz" else String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
-
+                // Live countdown timer pill
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (!isUnlimited && remainingSeconds < 180) Color(0xFF7F1D1D).copy(alpha = 0.85f) else Color(0xFF312E81).copy(alpha = 0.7f),
-                    border = androidx.compose.foundation.BorderStroke(
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isLowTime) tokens.dangerSoft else colorScheme.surfaceVariant,
+                    border = BorderStroke(
                         1.dp,
-                        if (!isUnlimited && remainingSeconds < 180) Color(0xFFEF4444) else Color(0xFF818CF8).copy(alpha = 0.5f)
+                        if (isLowTime) colorScheme.error.copy(alpha = 0.5f) else tokens.border
                     ),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.height(40.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     ) {
                         Icon(
-                            if (isUnlimited) Icons.Default.AllInclusive else Icons.Default.HourglassBottom,
+                            imageVector = if (isUnlimited) Icons.Rounded.AllInclusive else Icons.Rounded.Timer,
                             contentDescription = null,
-                            tint = if (!isUnlimited && remainingSeconds < 180) Color(0xFFFCA5A5) else Color(0xFFA5B4FC),
-                            modifier = Modifier.size(13.dp)
+                            tint = if (isLowTime) colorScheme.error else tokens.warning,
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = formattedTime,
-                            color = if (!isUnlimited && remainingSeconds < 180) Color(0xFFFCA5A5) else Color(0xFFA5B4FC),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isLowTime) colorScheme.error else colorScheme.onBackground,
+                            maxLines = 1
                         )
                     }
                 }
 
-                // Parental Settings Shield Button
+                // Parent settings shield button
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1E293B).copy(alpha = 0.85f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .background(colorScheme.surfaceVariant)
+                        .border(1.dp, tokens.border, CircleShape)
                 ) {
                     Icon(
-                        Icons.Default.Security,
-                        contentDescription = "Ota-ona sozlamalari",
-                        tint = Color(0xFFF59E0B),
-                        modifier = Modifier.size(16.dp)
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = stringResource(R.string.parent_title),
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        // Sub-header Kiosk Alert Ribbon when pinned
+        // Slim pinned status ribbon
         AnimatedVisibility(
             visible = isScreenPinned,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
             Surface(
-                color = Color(0xFF065F46).copy(alpha = 0.35f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.35f)),
-                shape = RoundedCornerShape(10.dp),
+                color = tokens.successSoft,
+                border = BorderStroke(1.dp, tokens.success.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1036,159 +1281,34 @@ fun KidsSafeHeader(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF34D399))
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = tokens.success,
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "Ekran qadalgan: Chiqish barmoq izi bilan himoyalangan 🔒",
-                            color = Color(0xFFA7F3D0),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
+                            text = stringResource(R.string.kids_pinned_banner),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = tokens.success,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF047857),
-                        modifier = Modifier.clickable {
-                            onRequestBiometricAuth("Qadashni Bekor Qilish") {
-                                onToggleScreenPinning(false)
-                            }
-                        }
-                    ) {
-                        Text(
-                            "Yechish 🔓",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun KidsSleepLockedScreen(
-    onUnlock: () -> Unit
-) {
-    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "sleepMoonPulse")
-    val moonScale by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "moonScale"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF070A14),
-                        Color(0xFF191438),
-                        Color(0xFF0A0F1F)
-                    )
-                )
-            )
-            .padding(28.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // Atmospheric Glowing Moon Orb
-            Box(
-                modifier = Modifier
-                    .size(110.dp)
-                    .graphicsLayer {
-                        scaleX = moonScale
-                        scaleY = moonScale
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFFDE047).copy(alpha = 0.28f),
-                                Color(0xFF6366F1).copy(alpha = 0.15f),
-                                Color.Transparent
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1E1B4B).copy(alpha = 0.8f))
-                        .border(1.5.dp, Color(0xFFFDE047).copy(alpha = 0.5f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("🌙", fontSize = 42.sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                "Uxlash va dam olish vaqti! ✨",
-                color = Color(0xFFFDE047),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                letterSpacing = (-0.3).sp
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                "Bugungi tomosha vaqti tugadi.\nKo'zlaringizni dam oldiring! 🧸",
-                color = Color(0xFF94A3B8),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(36.dp))
-
-            // Neo-Glass Biometric Unlock Button
-            Surface(
-                onClick = onUnlock,
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF1E293B).copy(alpha = 0.9f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
-                shadowElevation = 8.dp,
-                modifier = Modifier.height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Default.Fingerprint,
-                        contentDescription = null,
-                        tint = Color(0xFF38BDF8),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        "Ota-ona uchun ochish 🔑",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        text = stringResource(R.string.kids_unpin_action),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = tokens.success,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onRequestBiometricAuth("Qadashni bekor qilish") {
+                                    onToggleScreenPinning(false)
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }

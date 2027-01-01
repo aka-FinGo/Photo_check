@@ -1,6 +1,11 @@
+// Feature Flag: temporarily hide Slidebox mode while keeping source intact
+const ENABLE_SLIDEBOX = false;
+
 // PhotoCheck Kids & 1:1 Slidebox Pro Web App
 const state = {
     isKidsMode: true,
+    kidsTab: 'feed',
+    theme: 'dark',
     whitelistedFolders: ['Cartoons', 'Animals', 'Camera'],
     timerMinutes: 30,
     remainingSeconds: 30 * 60,
@@ -94,6 +99,7 @@ class PhotoCheckApp {
         this.setupEventListeners();
         this.startTimer();
         this.renderKidsGallery();
+        this.renderKidsAlbums();
         this.renderAlbumChecklist();
         this.renderSlideboxTray();
         this.renderCardStack();
@@ -162,11 +168,23 @@ class PhotoCheckApp {
         document.getElementById('btn-sleep-unlock')?.addEventListener('click', () => {
             this.requestBiometricAuth('Taymerni Ochish', () => {
                 state.isTimerLocked = false;
-                state.remainingSeconds = state.timerMinutes * 60;
+                state.remainingSeconds = (state.timerMinutes > 0 ? state.timerMinutes : 30) * 60;
                 this.showScreen('kids-gallery');
-                this.showToast('Taymer qayta ishga tushirildi! ✨');
+                this.showToast('Taymer qayta ishga tushirildi');
             });
         });
+
+        // Floating pill navigation (v2.1)
+        document.getElementById('nav-kids-feed')?.addEventListener('click', () => this.setKidsTab('feed'));
+        document.getElementById('nav-kids-albums')?.addEventListener('click', () => this.setKidsTab('albums'));
+        document.getElementById('nav-kids-parent')?.addEventListener('click', () => {
+            this.requestBiometricAuth('Ota-ona Sozlamalari', () => {
+                this.showScreen('parent-settings');
+            });
+        });
+
+        // OLED Dark / Soft Light theme toggle
+        document.getElementById('btn-theme-toggle')?.addEventListener('click', () => this.toggleTheme());
 
         // Biometric Modal buttons
         document.getElementById('btn-bio-cancel')?.addEventListener('click', () => {
@@ -179,8 +197,8 @@ class PhotoCheckApp {
 
         // Close Parent Settings
         document.getElementById('btn-close-parent-settings')?.addEventListener('click', () => {
-            if (state.isKidsMode) {
-                this.showScreen('kids-gallery');
+            if (!ENABLE_SLIDEBOX || state.isKidsMode) {
+                this.showScreen(state.kidsTab === 'albums' ? 'kids-albums' : 'kids-gallery');
             } else {
                 this.showScreen('sorter');
             }
@@ -1445,6 +1463,82 @@ class PhotoCheckApp {
             target.classList.add('active');
             state.activeScreen = screenName;
         }
+
+        const isKidsList = screenName === 'kids-gallery' || screenName === 'kids-albums';
+        document.getElementById('kids-floating-nav')?.classList.toggle('hidden', !isKidsList);
+        document.getElementById('kids-folder-bar')?.classList.toggle('hidden', screenName !== 'kids-gallery');
+        const titleEl = document.getElementById('kids-header-title');
+        if (titleEl) {
+            titleEl.textContent = screenName === 'kids-albums' ? 'Albomlar' : 'Galereya';
+        }
+    }
+
+    setKidsTab(tab) {
+        state.kidsTab = tab;
+        const feedBtn = document.getElementById('nav-kids-feed');
+        const albumsBtn = document.getElementById('nav-kids-albums');
+        if (feedBtn) feedBtn.classList.toggle('active', tab === 'feed');
+        if (albumsBtn) albumsBtn.classList.toggle('active', tab === 'albums');
+        if (tab === 'albums') {
+            this.renderKidsAlbums();
+            this.showScreen('kids-albums');
+        } else {
+            this.showScreen('kids-gallery');
+        }
+    }
+
+    renderKidsAlbums() {
+        const container = document.getElementById('kids-albums-grid');
+        if (!container) return;
+
+        const allowed = state.media.filter(item => state.whitelistedFolders.includes(item.folder));
+        const map = new Map();
+        allowed.forEach(item => {
+            if (!map.has(item.folder)) map.set(item.folder, []);
+            map.get(item.folder).push(item);
+        });
+
+        container.innerHTML = '';
+        if (map.size === 0) {
+            container.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px 12px;opacity:0.7;font-size:13px;">Ruxsat etilgan albomlar yo\'q</div>';
+            return;
+        }
+
+        map.forEach((items, folder) => {
+            const cover = items.find(i => i.type === 'image') || items[0];
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'stacked-album-card';
+            const coverBg = cover.type === 'image'
+                ? `background-image: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.08) 60%), url('${cover.url}');`
+                : `background: linear-gradient(155deg, #2563eb, #7c3aed);`;
+            card.innerHTML = `
+                <div class="stacked-album-cover" style="${coverBg}">
+                    <span class="stacked-album-count">${items.length}</span>
+                    <div class="stacked-album-meta">
+                        <span class="stacked-album-name">${folder}</span>
+                        <span class="stacked-album-sub">${items.length} ta fayl</span>
+                    </div>
+                </div>
+            `;
+            card.addEventListener('click', () => {
+                state.selectedFolder = folder;
+                document.querySelectorAll('#kids-folder-bar .chip').forEach(ch => {
+                    ch.classList.toggle('active', ch.dataset.folder === folder);
+                });
+                this.renderKidsGallery();
+                this.setKidsTab('feed');
+            });
+            container.appendChild(card);
+        });
+    }
+
+    toggleTheme() {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        const frame = document.getElementById('device-frame');
+        const icon = document.getElementById('theme-toggle-icon');
+        if (frame) frame.classList.toggle('theme-light', state.theme === 'light');
+        if (icon) icon.className = state.theme === 'light' ? 'fas fa-sun' : 'fas fa-moon';
     }
 
     resetDemo() {
