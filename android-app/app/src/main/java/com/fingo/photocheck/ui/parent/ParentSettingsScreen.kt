@@ -3,8 +3,10 @@ package com.fingo.photocheck.ui.parent
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,6 +138,15 @@ fun ParentSettingsScreen(
     var showCustomTimerDialog by remember { mutableStateOf(false) }
     var customTimerInput by remember { mutableStateOf("") }
     var customTimerError by remember { mutableStateOf<String?>(null) }
+
+    // Pressing Android Back closes the Drawer first, or returns to Kids Gallery
+    BackHandler {
+        if (drawerState.isOpen) {
+            coroutineScope.launch { drawerState.close() }
+        } else {
+            onClose()
+        }
+    }
 
     val currentAppVersion = remember {
         try {
@@ -1245,12 +1256,10 @@ private fun ParentAlbumRow(
                     .size(26.dp)
                     .clip(CircleShape)
                     .background(if (isChecked) colorScheme.primary else Color.Transparent)
-                    .then(
-                        if (!isChecked) {
-                            Modifier.background(colorScheme.surfaceVariant)
-                        } else {
-                            Modifier
-                        }
+                    .border(
+                        width = 1.5.dp,
+                        color = if (isChecked) colorScheme.primary else colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
             ) {

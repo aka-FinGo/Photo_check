@@ -118,6 +118,7 @@ fun KidsSafeGalleryScreen(
     isScreenPinned: Boolean = false,
     onToggleScreenPinning: (Boolean) -> Unit = {},
     onRequestBiometricAuth: (title: String, onSuccess: () -> Unit) -> Unit = { _, s -> s() },
+    onSetImmersiveMode: (Boolean) -> Unit = {},
     onOpenParentSettings: () -> Unit,
     onUnlockTimerRequest: () -> Unit
 ) {
@@ -136,6 +137,17 @@ fun KidsSafeGalleryScreen(
         if (isTimerExpired) {
             viewingItemIndex = null
         }
+    }
+
+    // Use immersive sticky fullscreen inside viewer or when screen is pinned;
+    // restore normal OS bars when browsing unpinned.
+    LaunchedEffect(viewingItemIndex, isScreenPinned) {
+        onSetImmersiveMode(isScreenPinned || viewingItemIndex != null)
+    }
+
+    // Back from Albums tab returns to Feed cleanly instead of exiting app
+    BackHandler(enabled = viewingItemIndex == null && !isTimerExpired && selectedTab == KidsTab.ALBUMS) {
+        selectedTab = KidsTab.FEED
     }
 
     // Allowed media strictly limited to parent-whitelisted albums
@@ -172,6 +184,39 @@ fun KidsSafeGalleryScreen(
         allowedMedia.map { it.bucketName }.filter { it.isNotBlank() }.distinct().size
     }
 
+    // Reset filter if the currently selected album was removed from whitelist
+    LaunchedEffect(availableTabs) {
+        if (selectedAlbumFilter != "BARCHASI" && availableTabs.none { it.equals(selectedAlbumFilter, ignoreCase = true) }) {
+            selectedAlbumFilter = "BARCHASI"
+        }
+    }
+
+    // Map each global media index to its exact LazyVerticalGrid item index (accounting for headers & Bento row)
+    val mediaIndexToGridSlot = remember(dateGroups) {
+        val map = mutableMapOf<Int, Int>()
+        var slot = 0
+        dateGroups.forEachIndexed { groupIdx, group ->
+            slot += 1 // date header
+            val useBentoHero = groupIdx == 0 && group.items.size >= 3
+            if (useBentoHero) {
+                map[group.items[0].globalIndex] = slot
+                map[group.items[1].globalIndex] = slot
+                map[group.items[2].globalIndex] = slot
+                slot += 1 // bento hero row
+                group.items.drop(3).forEach { entry ->
+                    map[entry.globalIndex] = slot
+                    slot += 1
+                }
+            } else {
+                group.items.forEach { entry ->
+                    map[entry.globalIndex] = slot
+                    slot += 1
+                }
+            }
+        }
+        map
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -187,7 +232,8 @@ fun KidsSafeGalleryScreen(
                 onClose = { lastIndex ->
                     viewingItemIndex = null
                     coroutineScope.launch {
-                        gridState.scrollToItem(lastIndex.coerceIn(0, (filteredMedia.size - 1).coerceAtLeast(0)))
+                        val targetSlot = mediaIndexToGridSlot[lastIndex] ?: 0
+                        gridState.scrollToItem(targetSlot.coerceAtLeast(0))
                     }
                 }
             )
@@ -371,11 +417,10 @@ fun KidsSafeGalleryScreen(
                 }
             }
 
-            // Detached Floating Frosted-Glass Pill Bar
+            // Detached Floating Frosted-Glass Pill Bar (clean 2-tab capsule — no duplicate lock button)
             KidsFloatingNavBar(
                 selectedTab = selectedTab,
                 onSelectTab = { selectedTab = it },
-                onOpenParentLock = onOpenParentSettings,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -1239,19 +1284,19 @@ fun KidsSafeHeader(
                     }
                 }
 
-                // Parent settings shield button
+                // Single subtle Parent Settings entry (top-right, out of kid's bottom thumb zone)
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(colorScheme.surfaceVariant)
+                        .background(colorScheme.surfaceVariant.copy(alpha = 0.72f))
                         .border(1.dp, tokens.border, CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = stringResource(R.string.parent_title),
-                        tint = colorScheme.primary,
+                        tint = colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }

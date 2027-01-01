@@ -1,6 +1,8 @@
 package com.fingo.photocheck
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
@@ -36,7 +38,21 @@ class MainActivity : FragmentActivity() {
     private var mediaListState = mutableStateOf<List<MediaItem>>(emptyList())
     private var isScreenPinnedState = mutableStateOf(false)
     private var mediaObserver: ContentObserver? = null
-    private var shouldLockOnResume = false
+    private var wasPinnedWhenLeft = false
+
+    private fun checkSystemLockTaskState(): Boolean {
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+            } else {
+                @Suppress("DEPRECATION")
+                am?.isInLockTaskMode == true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -58,9 +74,10 @@ class MainActivity : FragmentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 startLockTask()
                 isScreenPinnedState.value = true
-                Toast.makeText(this, "Ilova ekranga qadandi (Kiosk rejimi)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Ilova ekranga qadandi", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
+            isScreenPinnedState.value = checkSystemLockTaskState()
             Toast.makeText(this, "Ekranni qadash imkoni bo'lmadi: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
         }
     }
@@ -70,10 +87,11 @@ class MainActivity : FragmentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 stopLockTask()
                 isScreenPinnedState.value = false
+                wasPinnedWhenLeft = false
                 Toast.makeText(this, "Ekranni qadash bekor qilindi", Toast.LENGTH_SHORT).show()
             }
-        } catch (e: Exception) {
-            // ignore
+        } catch (_: Exception) {
+            isScreenPinnedState.value = checkSystemLockTaskState()
         }
     }
 
@@ -135,19 +153,31 @@ class MainActivity : FragmentActivity() {
                             deleteMediaItems(itemsToDelete)
                         },
                         onRequestBiometricAuth = { title, onSuccess ->
-                            BiometricAuthManager.authenticate(
-                                activity = this@MainActivity,
-                                title = title,
-                                subtitle = "Barmoq izi, yuz yoki tizim paroli bilan tasdiqlang",
-                                onSuccess = onSuccess,
-                                onFailed = {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        "Tasdiqlanmadi",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            )
+                            if (!BiometricAuthManager.canAuthenticate(this@MainActivity)) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Telefon qulfi o'rnatilmagan — xavfsizlik uchun PIN/barmoq izi qo'ying",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                onSuccess()
+                            } else {
+                                BiometricAuthManager.authenticate(
+                                    activity = this@MainActivity,
+                                    title = title,
+                                    subtitle = "Barmoq izi, yuz yoki telefon paroli bilan tasdiqlang",
+                                    onSuccess = onSuccess,
+                                    onError = { msg ->
+                                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                                    },
+                                    onFailed = {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Tasdiqlanmadi",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
                         }
                     )
                 }
@@ -158,20 +188,27 @@ class MainActivity : FragmentActivity() {
     private fun setupBackPressedProtection() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Any back press that could exit or change state asks for biometrics in Kids Mode
-                if (kidsPrefs.isKidsMode || !AppFeatures.ENABLE_SLIDEBOX) {
+                // Only guard app exit with biometrics when Screen Pinning (Kiosk) is actually active!
+                // When NOT pinned, Back exits normally so parents are never trapped.
+                val actuallyPinned = checkSystemLockTaskState() || isScreenPinnedState.value
+                isScreenPinnedState.value = actuallyPinned
+                if (actuallyPinned) {
                     BiometricAuthManager.authenticate(
                         activity = this@MainActivity,
-                        title = "Ilovadan Chiqish",
-                        subtitle = "Dasturdan chiqish uchun barmoq izi, yuz yoki tizim parolingizni tasdiqlang",
+                        title = "Ilovadan chiqish",
+                        subtitle = "Ekran qadalgan. Chiqish uchun ota-ona tasdig'i kerak",
                         onSuccess = {
+                            stopScreenPinning()
                             isEnabled = false
                             finish()
+                        },
+                        onError = { msg ->
+                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                         },
                         onFailed = {
                             Toast.makeText(
                                 this@MainActivity,
-                                "Ilovadan chiqish uchun ota-ona tasdig'i shart!",
+                                "Chiqish uchun ota-ona tasdig'i kerak",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -186,31 +223,35 @@ class MainActivity : FragmentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // When home button is pressed or app is minimized in Kids Mode
-        if (kidsPrefs.isKidsMode || !AppFeatures.ENABLE_SLIDEBOX) {
-            shouldLockOnResume = true
-        }
+        // Remember pinned state ONLY if the app was actively pinned when leaving
+        wasPinnedWhenLeft = checkSystemLockTaskState() || isScreenPinnedState.value
     }
 
     override fun onResume() {
         super.onResume()
         loadMedia()
 
-        // Require Biometric authentication if app was backgrounded
-        if (shouldLockOnResume && (kidsPrefs.isKidsMode || !AppFeatures.ENABLE_SLIDEBOX)) {
-            shouldLockOnResume = false
+        // Always sync UI state with Android's real LockTask state (handles manual OS unpin)
+        val systemPinned = checkSystemLockTaskState()
+        isScreenPinnedState.value = systemPinned
+
+        // Do NOT lock or prompt biometrics on normal app switching when NOT pinned!
+        if (wasPinnedWhenLeft && systemPinned) {
+            wasPinnedWhenLeft = false
             BiometricAuthManager.authenticate(
                 activity = this,
-                title = "PhotoCheck Kids Qulfi",
-                subtitle = "Ilovaga qaytish uchun barmoq izi yoki tizim parolini tasdiqlang",
-                onSuccess = {
-                    // Success unlocked
+                title = "PhotoCheck himoyasi",
+                subtitle = "Ekran qadalgan rejimiga qaytish uchun tasdiqlang",
+                onSuccess = { /* unlocked */ },
+                onError = { msg ->
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 },
                 onFailed = {
-                    // Lock retained
-                    Toast.makeText(this, "Ilova qulflangan", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Tasdiqlanmadi", Toast.LENGTH_SHORT).show()
                 }
             )
+        } else {
+            wasPinnedWhenLeft = false
         }
     }
 

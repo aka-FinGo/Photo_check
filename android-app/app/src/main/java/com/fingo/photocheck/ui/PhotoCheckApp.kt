@@ -84,13 +84,10 @@ fun PhotoCheckApp(
     var showParentSettings by remember { mutableStateOf(false) }
     var isClassicModeActive by remember { mutableStateOf(AppFeatures.ENABLE_SLIDEBOX && !kidsPrefs.isKidsMode) }
 
-    // Control Immersive Sticky Fullscreen in Kids Mode
-    LaunchedEffect(isKidsMode, isClassicModeActive, showParentSettings) {
-        if (isKidsMode && !isClassicModeActive && !showParentSettings) {
-            onSetImmersiveMode(true)
-        } else {
-            onSetImmersiveMode(false)
-        }
+    // Enable Immersive Sticky Fullscreen ONLY when Screen Pinning (Kiosk) is active.
+    // When unpinned, keep OS status/navigation bars natural so switching apps feels effortless.
+    LaunchedEffect(isScreenPinned, showParentSettings) {
+        onSetImmersiveMode(isScreenPinned && !showParentSettings)
     }
 
     // In-App Update State
@@ -288,6 +285,7 @@ fun PhotoCheckApp(
             isScreenPinned = isScreenPinned,
             onToggleScreenPinning = onToggleScreenPinning,
             onRequestBiometricAuth = onRequestBiometricAuth,
+            onSetImmersiveMode = onSetImmersiveMode,
             onOpenParentSettings = {
                 onRequestBiometricAuth("Ota-ona Sozlamalari") {
                     showParentSettings = true

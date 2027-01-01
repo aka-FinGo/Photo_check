@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,11 +47,9 @@ enum class KidsTab {
 fun KidsFloatingNavBar(
     selectedTab: KidsTab,
     onSelectTab: (KidsTab) -> Unit,
-    onOpenParentLock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = PhotoCheckThemeTokens.colors
-    val colorScheme = MaterialTheme.colorScheme
 
     Box(
         modifier = modifier
@@ -69,7 +65,7 @@ fun KidsFloatingNavBar(
         ) {
             Row(
                 modifier = Modifier.padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FloatingNavItem(
@@ -85,26 +81,6 @@ fun KidsFloatingNavBar(
                     isSelected = selectedTab == KidsTab.ALBUMS,
                     onClick = { onSelectTab(KidsTab.ALBUMS) }
                 )
-
-                val lockDesc = stringResource(R.string.kids_nav_parent)
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClick = onOpenParentLock
-                        )
-                        .semantics { contentDescription = lockDesc },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
             }
         }
     }
@@ -142,7 +118,7 @@ private fun FloatingNavItem(
                 selected = isSelected
                 contentDescription = label
             }
-            .padding(horizontal = if (isSelected) 18.dp else 14.dp),
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -152,14 +128,12 @@ private fun FloatingNavItem(
             tint = contentColor,
             modifier = Modifier.size(20.dp)
         )
-        if (isSelected) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor,
-                maxLines = 1
-            )
-        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            maxLines = 1
+        )
     }
 }

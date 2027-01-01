@@ -174,14 +174,9 @@ class PhotoCheckApp {
             });
         });
 
-        // Floating pill navigation (v2.1)
+        // Floating pill navigation (clean 2-tab capsule)
         document.getElementById('nav-kids-feed')?.addEventListener('click', () => this.setKidsTab('feed'));
         document.getElementById('nav-kids-albums')?.addEventListener('click', () => this.setKidsTab('albums'));
-        document.getElementById('nav-kids-parent')?.addEventListener('click', () => {
-            this.requestBiometricAuth('Ota-ona Sozlamalari', () => {
-                this.showScreen('parent-settings');
-            });
-        });
 
         // OLED Dark / Soft Light theme toggle
         document.getElementById('btn-theme-toggle')?.addEventListener('click', () => this.toggleTheme());

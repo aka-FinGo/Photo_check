@@ -1,7 +1,7 @@
 # PhotoCheck Kids — Loyiha Holati va Arxitekturasi (HANDOFF)
 
-> **Last Updated**: 2027-01-01
-> **Status**: v2.1 Pro UI/UX dizayni (`OLED Dark` + `Soft Light`), Slidebox vaqtincha yashirildi (`ENABLE_SLIDEBOX = false`), `web-demo/` sinxronlashtirildi.
+> **Last Updated**: 2027-01-02
+> **Status**: v2.2 mantiqiy va UX tuzatishlari tayyor (qadalmaganda barmoq izi so'ramaslik, dublikat pastki qulf olib tashlandi, `BackHandler` va real `lockTaskModeState` sinxronizatsiyasi). Push uchun tasdiq kutilmoqda.
 
 ---
 
@@ -40,6 +40,18 @@
 
 ### 2.5. Web Demo (`web-demo/`)
 - `web-demo/index.html`, `style.css`, `app.js`: OLED Dark / Soft Light almashtirish tugmasi, suzuvchi glass pill bar, qatlamli albom kartalari ekrani, Slidebox kartalari yashirildi, structural emojilar tozalandi.
+
+---
+
+## 2.6. v2.2 Mantiqiy va UX Audit Tuzatishlari
+- **Dublikat sozlamalar/qulf tugmasi olib tashlandi:** `KidsFloatingNavBar.kt`, `web-demo/` va dizayn maketida pastki suzuvchi bar toza 2-elementli kapsula (`Lentasi` | `Albomlar`) bo'ldi. Yagona sokin ota-ona kirishi yuqori o'ngdagi Shield tugmasi.
+- **Qadalmaganda barmoq izi bilan bloklanish bartaraf etildi (`MainActivity.kt`):**
+  - `isScreenPinned == false` bo'lsa boshqa ilovaga o'tib qaytishda va Back bosganda barmoq izi so'ralmaydi.
+  - `ActivityManager.lockTaskModeState` bilan `onResume()` da real OS pinning holati sinxronlanadi (qo'lda unpin qilinsa UI qotib qolmaydi).
+- **Biometrik qulflanib qolish himoyasi (`BiometricAuthManager.kt`):** Qurilmada PIN/barmoq izi o'rnatilmagan bo'lsa abadiy qulflanib qolmaydi; xato bo'lsa jim yopilmasdan Toast chiqariladi.
+- **Tabiiy Back navigatsiyasi:** `ParentSettingsScreen.kt` (avval Drawer yopiladi, keyin `onClose()`) va `KidsSafeGalleryScreen.kt` (`Albomlar` -> `Lentasi`) ga `BackHandler` qo'shildi.
+- **Immersive rejim to'g'rilandi (`PhotoCheckApp.kt` + `KidsSafeGalleryScreen.kt`):** OS status/nav bari faqat `isScreenPinned` yoki to'liq ekran tomoshabinda yashiriladi.
+- **Albom filtri va scroll tuzatishi (`KidsSafeGalleryScreen.kt`):** Olib tashlangan albomda qotib qolish bartaraf etildi; tomoshabin yopilganda date header va Bento qatorini hisobga olgan aniq `mediaIndexToGridSlot` bo'yicha qaytadi.
 
 ---
 

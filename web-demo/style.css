@@ -2171,43 +2171,25 @@ input:checked + .slider:before {
 
 .floating-nav-btn {
     height: 44px;
-    min-width: 44px;
-    padding: 0 12px;
+    min-width: 108px;
+    padding: 0 18px;
     border-radius: 999px;
     border: none;
     background: transparent;
     color: #94A3B8;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
     cursor: pointer;
     transition: background-color 0.18s ease, color 0.18s ease;
-}
-
-.floating-nav-btn .nav-label {
-    display: none;
 }
 
 .floating-nav-btn.active {
     background: #F8FAFC;
     color: #05070B;
-    padding: 0 16px;
-}
-
-.floating-nav-btn.active .nav-label {
-    display: inline;
-}
-
-.floating-nav-btn:not(.active) span {
-    display: none;
-}
-
-.floating-nav-btn.nav-lock-btn {
-    width: 44px;
-    padding: 0;
 }
 
 /* Editorial Header Title */
