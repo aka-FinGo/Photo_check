@@ -44,7 +44,7 @@
 ---
 
 ## 2.6. v2.2 Mantiqiy va UX Audit Tuzatishlari
-- **Dublikat sozlamalar/qulf tugmasi olib tashlandi:** `KidsFloatingNavBar.kt`, `web-demo/` va dizayn maketida pastki suzuvchi bar toza 2-elementli kapsula (`Lentasi` | `Albomlar`) bo'ldi. Yagona sokin ota-ona kirishi yuqori o'ngdagi Shield tugmasi.
+- **Yashirin 1.5s bosib turish (v2.3):** `KidsSafeHeader` dagi ko'rinadigan Shield tugmasi butunlay olib tashlandi; Ota-ona sozlamalari `"Galereya"` / `"Albomlar"` sarlavhasini 1.5 soniya bosib turish (ingichka chiziqli indikator + haptik tebranish + biometrika) orqali ochiladi. `web-demo/` da ham aynan shunday ishlaydi.
 - **Qadalmaganda barmoq izi bilan bloklanish bartaraf etildi (`MainActivity.kt`):**
   - `isScreenPinned == false` bo'lsa boshqa ilovaga o'tib qaytishda va Back bosganda barmoq izi so'ralmaydi.
   - `ActivityManager.lockTaskModeState` bilan `onResume()` da real OS pinning holati sinxronlanadi (qo'lda unpin qilinsa UI qotib qolmaydi).

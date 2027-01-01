@@ -158,11 +158,32 @@ class PhotoCheckApp {
 
     setupEventListeners() {
         // Parent Shield click
-        document.getElementById('btn-parent-shield')?.addEventListener('click', () => {
-            this.requestBiometricAuth('Ota-ona Sozlamalari', () => {
-                this.showScreen('parent-settings');
+        // Hidden 1.5s press-and-hold gesture on header title to open Parent Settings
+        const holdEl = document.getElementById('kids-parent-hold');
+        if (holdEl) {
+            let holdTimer = null;
+            const cancelHold = () => {
+                if (holdTimer) {
+                    clearTimeout(holdTimer);
+                    holdTimer = null;
+                }
+                holdEl.classList.remove('is-holding');
+            };
+            holdEl.addEventListener('pointerdown', () => {
+                cancelHold();
+                holdEl.classList.add('is-holding');
+                holdTimer = setTimeout(() => {
+                    holdTimer = null;
+                    holdEl.classList.remove('is-holding');
+                    this.requestBiometricAuth('Ota-ona Sozlamalari', () => {
+                        this.showScreen('parent-settings');
+                    });
+                }, 1500);
             });
-        });
+            ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
+                holdEl.addEventListener(ev, cancelHold);
+            });
+        }
 
         // Sleep screen unlock
         document.getElementById('btn-sleep-unlock')?.addEventListener('click', () => {

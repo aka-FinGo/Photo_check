@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,10 +42,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +64,7 @@ import com.fingo.photocheck.R
 import com.fingo.photocheck.model.MediaItem
 import com.fingo.photocheck.model.MediaType
 import com.fingo.photocheck.ui.theme.PhotoCheckThemeTokens
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -1178,8 +1182,45 @@ fun KidsSafeHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom
         ) {
-            // Left: Editorial title and live status line
-            Column(modifier = Modifier.weight(1f)) {
+            // Left: Editorial title with hidden 1.5s hold gesture to open Parent Settings
+            val haptic = LocalHapticFeedback.current
+            val holdScope = rememberCoroutineScope()
+            var isHoldingParent by remember { mutableStateOf(false) }
+            val holdProgress by animateFloatAsState(
+                targetValue = if (isHoldingParent) 1f else 0f,
+                animationSpec = if (isHoldingParent) {
+                    tween(durationMillis = 1500, easing = LinearEasing)
+                } else {
+                    tween(durationMillis = 160)
+                },
+                label = "parentHoldProgress"
+            )
+            val parentHoldHint = "Ota-ona sozlamalarini ochish uchun 1.5 soniya bosib turing"
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = parentHoldHint }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isHoldingParent = true
+                            var triggered = false
+                            val timerJob = holdScope.launch {
+                                delay(1500L)
+                                triggered = true
+                                isHoldingParent = false
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onOpenSettings()
+                            }
+                            waitForUpOrCancellation()
+                            if (!triggered) {
+                                timerJob.cancel()
+                                isHoldingParent = false
+                            }
+                        }
+                    }
+            ) {
                 if (subtitleOverride != null) {
                     Text(
                         text = subtitleOverride,
@@ -1216,9 +1257,30 @@ fun KidsSafeHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Subtle hairline progress bar visible only while parent holds the title for 1.5s
+                Box(
+                    modifier = Modifier
+                        .padding(top = 3.dp)
+                        .width(84.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (holdProgress > 0.01f) colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
+                        )
+                ) {
+                    if (holdProgress > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(holdProgress)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(colorScheme.primary)
+                        )
+                    }
+                }
             }
 
-            // Right: Compact pill controls
+            // Right: Compact pill controls (no visible settings button — hold title 1.5s!)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1282,23 +1344,6 @@ fun KidsSafeHeader(
                             maxLines = 1
                         )
                     }
-                }
-
-                // Single subtle Parent Settings entry (top-right, out of kid's bottom thumb zone)
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colorScheme.surfaceVariant.copy(alpha = 0.72f))
-                        .border(1.dp, tokens.border, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = stringResource(R.string.parent_title),
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }

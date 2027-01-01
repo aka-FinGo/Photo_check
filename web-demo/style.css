@@ -2219,3 +2219,39 @@ input:checked + .slider:before {
     display: none !important;
 }
 
+/* Hidden 1.5s press-and-hold parent entry on title */
+.parent-hold-trigger {
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+.parent-hold-track {
+    display: block;
+    width: 78px;
+    height: 2.5px;
+    margin-top: 3px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: transparent;
+}
+
+.parent-hold-trigger.is-holding .parent-hold-track {
+    background: rgba(59, 130, 246, 0.22);
+}
+
+.parent-hold-fill {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: #3B82F6;
+    transition: width 0.14s ease;
+}
+
+.parent-hold-trigger.is-holding .parent-hold-fill {
+    width: 100%;
+    transition: width 1.5s linear;
+}
+
