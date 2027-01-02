@@ -11,6 +11,10 @@ class KidsPreferencesManager(context: Context) {
         private const val KEY_WHITELISTED_ALBUMS = "whitelisted_albums"
         private const val KEY_TIMER_LIMIT_MINUTES = "timer_limit_minutes"
         private const val KEY_IS_FIRST_LAUNCH = "is_first_launch"
+        private const val KEY_TWO_MIN_WARNING = "two_min_warning_enabled"
+        private const val KEY_QUICK_EXTEND = "quick_extend_enabled"
+        private const val KEY_VIDEO_POSITIONS = "video_positions_ms"
+        private const val MAX_VIDEO_POSITIONS = 100
         private const val KEY_CUSTOM_ALBUMS = "key_custom_albums"
         private const val KEY_TRASH_IDS = "key_trash_ids"
         private const val KEY_FAVORITE_IDS = "key_favorite_ids"
@@ -32,6 +36,34 @@ class KidsPreferencesManager(context: Context) {
     var isFirstLaunch: Boolean
         get() = prefs.getBoolean(KEY_IS_FIRST_LAUNCH, true)
         set(value) = prefs.edit().putBoolean(KEY_IS_FIRST_LAUNCH, value).apply()
+
+    var isTwoMinWarningEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TWO_MIN_WARNING, true)
+        set(value) = prefs.edit().putBoolean(KEY_TWO_MIN_WARNING, value).apply()
+
+    var isQuickExtendEnabled: Boolean
+        get() = prefs.getBoolean(KEY_QUICK_EXTEND, true)
+        set(value) = prefs.edit().putBoolean(KEY_QUICK_EXTEND, value).apply()
+
+    fun getVideoPositionMs(videoId: Long): Long {
+        val raw = prefs.getStringSet(KEY_VIDEO_POSITIONS, emptySet()) ?: return 0L
+        val prefix = "$videoId:"
+        val entry = raw.firstOrNull { it.startsWith(prefix) } ?: return 0L
+        return entry.removePrefix(prefix).toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    }
+
+    fun saveVideoPositionMs(videoId: Long, positionMs: Long) {
+        val current = prefs.getStringSet(KEY_VIDEO_POSITIONS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.removeAll { it.startsWith("$videoId:") }
+        if (positionMs >= 2000L) {
+            current.add("$videoId:$positionMs")
+            while (current.size > MAX_VIDEO_POSITIONS) {
+                val first = current.firstOrNull() ?: break
+                current.remove(first)
+            }
+        }
+        prefs.edit().putStringSet(KEY_VIDEO_POSITIONS, current).apply()
+    }
 
     fun toggleAlbum(albumName: String) {
         val current = whitelistedAlbums.toMutableSet()

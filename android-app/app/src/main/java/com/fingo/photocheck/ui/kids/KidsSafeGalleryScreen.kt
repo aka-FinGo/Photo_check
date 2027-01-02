@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -120,11 +121,16 @@ fun KidsSafeGalleryScreen(
     isTimerExpired: Boolean,
     timerLimitMinutes: Int = 30,
     isScreenPinned: Boolean = false,
+    showTwoMinWarning: Boolean = true,
+    showQuickExtend: Boolean = true,
     onToggleScreenPinning: (Boolean) -> Unit = {},
     onRequestBiometricAuth: (title: String, onSuccess: () -> Unit) -> Unit = { _, s -> s() },
     onSetImmersiveMode: (Boolean) -> Unit = {},
+    onGetVideoPosition: (Long) -> Long = { 0L },
+    onSaveVideoPosition: (Long, Long) -> Unit = { _, _ -> },
     onOpenParentSettings: () -> Unit,
-    onUnlockTimerRequest: () -> Unit
+    onUnlockTimerRequest: () -> Unit,
+    onExtendTimerMinutes: (Int) -> Unit = {}
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val todayLabel = stringResource(R.string.kids_date_today)
@@ -227,12 +233,21 @@ fun KidsSafeGalleryScreen(
             .background(colorScheme.background)
     ) {
         if (isTimerExpired) {
-            KidsSleepLockedScreen(onUnlock = onUnlockTimerRequest)
+            KidsSleepLockedScreen(
+                onUnlock = onUnlockTimerRequest,
+                showQuickExtend = showQuickExtend,
+                onExtendMinutes = onExtendTimerMinutes
+            )
         } else if (viewingItemIndex != null && filteredMedia.isNotEmpty()) {
             val initialIndex = viewingItemIndex!!.coerceIn(0, filteredMedia.size - 1)
             KidsSystemGalleryViewer(
                 mediaList = filteredMedia,
                 initialIndex = initialIndex,
+                remainingSeconds = remainingSeconds,
+                timerLimitMinutes = timerLimitMinutes,
+                showTwoMinWarning = showTwoMinWarning,
+                onGetVideoPosition = onGetVideoPosition,
+                onSaveVideoPosition = onSaveVideoPosition,
                 onClose = { lastIndex ->
                     viewingItemIndex = null
                     coroutineScope.launch {
@@ -261,6 +276,43 @@ fun KidsSafeGalleryScreen(
                     onRequestBiometricAuth = onRequestBiometricAuth,
                     onOpenSettings = onOpenParentSettings
                 )
+
+                // Soft 2-minute warning banner (toggleable in Parent Settings)
+                val showLowTimeBanner = showTwoMinWarning && timerLimitMinutes > 0 && remainingSeconds in 1L..120L
+                AnimatedVisibility(
+                    visible = showLowTimeBanner,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    val warnTokens = PhotoCheckThemeTokens.colors
+                    val formattedLeft = String.format(Locale.US, "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60)
+                    Surface(
+                        color = warnTokens.warningSoft,
+                        border = BorderStroke(1.dp, warnTokens.warning.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = null,
+                                tint = warnTokens.warning,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.kids_two_min_warning_format, formattedLeft),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = warnTokens.warning
+                            )
+                        }
+                    }
+                }
 
                 if (selectedTab == KidsTab.ALBUMS) {
                     KidsAlbumCardsView(
@@ -579,18 +631,34 @@ private fun KidsMediaGridTile(
 fun KidsSystemGalleryViewer(
     mediaList: List<MediaItem>,
     initialIndex: Int,
+    remainingSeconds: Long = 0L,
+    timerLimitMinutes: Int = 30,
+    showTwoMinWarning: Boolean = true,
+    onGetVideoPosition: (Long) -> Long = { 0L },
+    onSaveVideoPosition: (Long, Long) -> Unit = { _, _ -> },
     onClose: (lastViewedIndex: Int) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val pagerState = rememberPagerState(
         initialPage = initialIndex.coerceIn(0, (mediaList.size - 1).coerceAtLeast(0)),
         pageCount = { mediaList.size }
     )
     var showControls by remember { mutableStateOf(true) }
+    var isVideoTouchLocked by remember { mutableStateOf(false) }
 
-    // Intercept hardware / gesture back button to close fullscreen and preserve gallery scroll position
+    // Reset touch lock if user leaves a video page
+    LaunchedEffect(pagerState.currentPage) {
+        if (mediaList.getOrNull(pagerState.currentPage)?.mediaType != MediaType.VIDEO) {
+            isVideoTouchLocked = false
+        }
+    }
+
+    // Intercept hardware / gesture back button (ignored while video touch lock is active)
     BackHandler {
-        onClose(pagerState.currentPage)
+        if (!isVideoTouchLocked) {
+            onClose(pagerState.currentPage)
+        }
     }
 
     Box(
@@ -598,9 +666,10 @@ fun KidsSystemGalleryViewer(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Fullscreen Horizontal Pager (Mi Gallery Swipe Left / Right)
+        // Fullscreen Horizontal Pager (swipe disabled while toddler touch lock is active)
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = !isVideoTouchLocked,
             modifier = Modifier.fillMaxSize(),
             key = { page -> mediaList[page].id }
         ) { page ->
@@ -610,10 +679,20 @@ fun KidsSystemGalleryViewer(
                 contentAlignment = Alignment.Center
             ) {
                 if (item.mediaType == MediaType.VIDEO) {
-                    // Video Player
-                    KidsVideoPlayer(uri = item.uri)
+                    val savedPos = remember(item.id) { onGetVideoPosition(item.id) }
+                    KidsVideoPlayer(
+                        uri = item.uri,
+                        initialPositionMs = savedPos,
+                        onSavePosition = { posMs -> onSaveVideoPosition(item.id, posMs) },
+                        isTouchLocked = isVideoTouchLocked,
+                        onToggleTouchLock = { locked ->
+                            isVideoTouchLocked = locked
+                            if (locked) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+                    )
                 } else {
-                    // Photo View with Pinch & Double-Tap Smooth Zoom (unconsumed horizontal swipe for Pager)
                     KidsZoomableImage(
                         model = item.uri,
                         contentDescription = item.displayName,
@@ -623,9 +702,9 @@ fun KidsSystemGalleryViewer(
             }
         }
 
-        // Frosted Glass Top Bar (Back button & Photo Index counter)
+        // Frosted Glass Top Bar (hidden while video touch lock is active)
         AnimatedVisibility(
-            visible = showControls,
+            visible = showControls && !isVideoTouchLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -681,9 +760,124 @@ fun KidsSystemGalleryViewer(
             }
         }
 
+        // Soft 2-minute warning pill inside viewer
+        val showViewerWarning = showTwoMinWarning && timerLimitMinutes > 0 && remainingSeconds in 1L..120L && !isVideoTouchLocked
+        AnimatedVisibility(
+            visible = showViewerWarning,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 72.dp)
+        ) {
+            val formattedLeft = String.format(Locale.US, "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF78350F).copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = Color(0xFFFDE047),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.kids_two_min_warning_format, formattedLeft),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFFEF3C7)
+                    )
+                }
+            }
+        }
+
+        // Subtle 2-second press-and-hold unlock pill when video touch lock is active
+        if (isVideoTouchLocked) {
+            var isHoldingUnlock by remember { mutableStateOf(false) }
+            val unlockProgress by animateFloatAsState(
+                targetValue = if (isHoldingUnlock) 1f else 0f,
+                animationSpec = if (isHoldingUnlock) {
+                    tween(durationMillis = 2000, easing = LinearEasing)
+                } else {
+                    tween(durationMillis = 150)
+                },
+                label = "videoTouchUnlockProgress"
+            )
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Black.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 16.dp, end = 16.dp)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isHoldingUnlock = true
+                            var unlocked = false
+                            val job = coroutineScope.launch {
+                                delay(2000L)
+                                unlocked = true
+                                isHoldingUnlock = false
+                                isVideoTouchLocked = false
+                                showControls = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            waitForUpOrCancellation()
+                            if (!unlocked) {
+                                job.cancel()
+                                isHoldingUnlock = false
+                            }
+                        }
+                    }
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = Color(0xFFFDE047),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.video_touch_unlock_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                    if (unlockProgress > 0.01f) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(136.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color.White.copy(alpha = 0.2f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(unlockProgress)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color(0xFFFDE047))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Floating Left Navigation Arrow (Previous)
         AnimatedVisibility(
-            visible = showControls && pagerState.currentPage > 0,
+            visible = showControls && !isVideoTouchLocked && pagerState.currentPage > 0,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -713,7 +907,7 @@ fun KidsSystemGalleryViewer(
 
         // Floating Right Navigation Arrow (Next)
         AnimatedVisibility(
-            visible = showControls && pagerState.currentPage < mediaList.size - 1,
+            visible = showControls && !isVideoTouchLocked && pagerState.currentPage < mediaList.size - 1,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -903,13 +1097,21 @@ fun KidsZoomableImage(
 
 // Built-in Native Android Video Player with Interactive Timeline for Kids
 @Composable
-fun KidsVideoPlayer(uri: Uri) {
+fun KidsVideoPlayer(
+    uri: Uri,
+    initialPositionMs: Long = 0L,
+    onSavePosition: (Long) -> Unit = {},
+    isTouchLocked: Boolean = false,
+    onToggleTouchLock: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
-    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var currentPositionMs by remember { mutableLongStateOf(initialPositionMs) }
     var totalDurationMs by remember { mutableLongStateOf(0L) }
     var showControls by remember { mutableStateOf(true) }
+    var didResumeHint by remember { mutableStateOf(false) }
+    var hasRestoredPosition by remember(uri) { mutableStateOf(false) }
 
     val previewRequest = remember(uri) {
         ImageRequest.Builder(context)
@@ -920,20 +1122,49 @@ fun KidsVideoPlayer(uri: Uri) {
             .build()
     }
 
-    // Live progress tracker loop
+    // Live progress tracker loop & periodic resume position save (every ~2s)
     LaunchedEffect(videoViewRef, isPlaying) {
+        var tick = 0
         while (true) {
             videoViewRef?.let { vv ->
                 try {
-                    currentPositionMs = vv.currentPosition.toLong().coerceAtLeast(0L)
+                    val pos = vv.currentPosition.toLong().coerceAtLeast(0L)
                     val dur = vv.duration.toLong()
                     if (dur > 0) totalDurationMs = dur
                     isPlaying = vv.isPlaying
-                } catch (e: Exception) {
+                    if (vv.isPlaying || pos > 0L) {
+                        currentPositionMs = pos
+                    }
+                    tick++
+                    if (vv.isPlaying && tick % 8 == 0 && pos >= 2000L && (dur <= 0L || pos < dur - 3000L)) {
+                        onSavePosition(pos)
+                    }
+                } catch (_: Exception) {
                     // ignore
                 }
             }
             kotlinx.coroutines.delay(250L)
+        }
+    }
+
+    // Save position cleanly when exiting or swiping away
+    DisposableEffect(uri) {
+        onDispose {
+            val dur = totalDurationMs
+            val pos = currentPositionMs
+            if (dur > 0L && pos >= dur - 3000L) {
+                onSavePosition(0L)
+            } else {
+                onSavePosition(pos)
+            }
+        }
+    }
+
+    // Fade out resume hint pill after 2.5s
+    LaunchedEffect(didResumeHint) {
+        if (didResumeHint) {
+            kotlinx.coroutines.delay(2500L)
+            didResumeHint = false
         }
     }
 
@@ -955,7 +1186,8 @@ fun KidsVideoPlayer(uri: Uri) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(isTouchLocked) {
+                if (isTouchLocked) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val downPos = down.position
@@ -981,13 +1213,21 @@ fun KidsVideoPlayer(uri: Uri) {
                     setVideoURI(uri)
                     setOnPreparedListener { mp ->
                         mp.isLooping = true
-                        totalDurationMs = duration.toLong()
+                        val dur = duration.toLong()
+                        totalDurationMs = dur
+                        if (!hasRestoredPosition && initialPositionMs >= 2000L && dur > 5000L && initialPositionMs < dur - 3000L) {
+                            seekTo(initialPositionMs.toInt())
+                            currentPositionMs = initialPositionMs
+                            didResumeHint = true
+                            hasRestoredPosition = true
+                        }
                         if (isPlaying) {
                             start()
                         }
                     }
                     setOnCompletionListener {
                         isPlaying = false
+                        onSavePosition(0L)
                     }
                     videoViewRef = this
                 }
@@ -1005,9 +1245,32 @@ fun KidsVideoPlayer(uri: Uri) {
             )
         }
 
-        // Center Play/Pause Overlay Button (Neon Style)
+        // Subtle resume pill
         AnimatedVisibility(
-            visible = showControls || !isPlaying,
+            visible = didResumeHint && !isTouchLocked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 148.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Black.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+            ) {
+                Text(
+                    text = stringResource(R.string.video_resumed_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // Center Play/Pause Overlay Button
+        AnimatedVisibility(
+            visible = (showControls || !isPlaying) && !isTouchLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
@@ -1018,6 +1281,7 @@ fun KidsVideoPlayer(uri: Uri) {
                         if (vv.isPlaying) {
                             vv.pause()
                             isPlaying = false
+                            onSavePosition(vv.currentPosition.toLong().coerceAtLeast(0L))
                         } else {
                             vv.start()
                             isPlaying = true
@@ -1040,9 +1304,9 @@ fun KidsVideoPlayer(uri: Uri) {
             }
         }
 
-        // Bottom Interactive Timeline & Controls Bar
+        // Bottom Interactive Timeline & Controls Bar (with Touch Lock button)
         AnimatedVisibility(
-            visible = showControls || !isPlaying,
+            visible = (showControls || !isPlaying) && !isTouchLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1052,11 +1316,10 @@ fun KidsVideoPlayer(uri: Uri) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = Color(0xFF0F1420).copy(alpha = 0.88f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    // Timeline Slider
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -1091,7 +1354,6 @@ fun KidsVideoPlayer(uri: Uri) {
                         )
                     }
 
-                    // Quick action buttons (Rewind 10s, Play/Pause, Forward 10s)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1114,6 +1376,7 @@ fun KidsVideoPlayer(uri: Uri) {
                                     if (vv.isPlaying) {
                                         vv.pause()
                                         isPlaying = false
+                                        onSavePosition(vv.currentPosition.toLong().coerceAtLeast(0L))
                                     } else {
                                         vv.start()
                                         isPlaying = true
@@ -1139,9 +1402,33 @@ fun KidsVideoPlayer(uri: Uri) {
                         ) {
                             Icon(Icons.Default.Forward10, contentDescription = "10s oldinga", tint = Color.White)
                         }
+
+                        // Toddler Touch Lock button
+                        IconButton(
+                            onClick = { onToggleTouchLock(true) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TouchApp,
+                                contentDescription = stringResource(R.string.video_touch_lock),
+                                tint = Color(0xFFFDE047)
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        // Transparent touch-consuming overlay while toddler Touch Lock is enabled
+        if (isTouchLocked) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+            )
         }
     }
 }

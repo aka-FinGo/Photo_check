@@ -121,6 +121,10 @@ fun ParentSettingsScreen(
     onClearAllAlbums: () -> Unit,
     onSetTimerLimit: (Int) -> Unit,
     onResetTimer: () -> Unit,
+    isTwoMinWarningEnabled: Boolean = true,
+    onToggleTwoMinWarning: (Boolean) -> Unit = {},
+    isQuickExtendEnabled: Boolean = true,
+    onToggleQuickExtend: (Boolean) -> Unit = {},
     onOpenClassicMode: () -> Unit,
     showSlideboxOption: Boolean = false,
     onClose: () -> Unit
@@ -587,6 +591,26 @@ fun ParentSettingsScreen(
                                     color = colorScheme.onSurface
                                 )
                             }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = tokens.border)
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            ParentTimerOptionToggle(
+                                title = stringResource(R.string.parent_warn_two_min_title),
+                                subtitle = stringResource(R.string.parent_warn_two_min_subtitle),
+                                checked = isTwoMinWarningEnabled,
+                                onCheckedChange = onToggleTwoMinWarning
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            ParentTimerOptionToggle(
+                                title = stringResource(R.string.parent_quick_extend_title),
+                                subtitle = stringResource(R.string.parent_quick_extend_subtitle),
+                                checked = isQuickExtendEnabled,
+                                onCheckedChange = onToggleQuickExtend
+                            )
                         }
                     }
                 }
@@ -1273,6 +1297,47 @@ private fun ParentAlbumRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ParentTimerOptionToggle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val tokens = PhotoCheckThemeTokens.colors
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = tokens.success
+            )
+        )
     }
 }
 

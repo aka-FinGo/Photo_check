@@ -1,7 +1,7 @@
 # PhotoCheck Kids — Loyiha Holati va Arxitekturasi (HANDOFF)
 
 > **Last Updated**: 2027-01-02
-> **Status**: v2.2 mantiqiy va UX tuzatishlari tayyor (qadalmaganda barmoq izi so'ramaslik, dublikat pastki qulf olib tashlandi, `BackHandler` va real `lockTaskModeState` sinxronizatsiyasi). Push uchun tasdiq kutilmoqda.
+> **Status**: v2.4 funksional paketi tayyor (1 martalik Onboarding, 2 daqiqa oldin yumshoq ogohlantirish + yoqish/o'chirish, +5/+10 daqiqa uzaytirish + yoqish/o'chirish, Video Touch Lock 2s hold, Video Resume Position). Push uchun tasdiq kutilmoqda.
 
 ---
 
@@ -52,6 +52,15 @@
 - **Tabiiy Back navigatsiyasi:** `ParentSettingsScreen.kt` (avval Drawer yopiladi, keyin `onClose()`) va `KidsSafeGalleryScreen.kt` (`Albomlar` -> `Lentasi`) ga `BackHandler` qo'shildi.
 - **Immersive rejim to'g'rilandi (`PhotoCheckApp.kt` + `KidsSafeGalleryScreen.kt`):** OS status/nav bari faqat `isScreenPinned` yoki to'liq ekran tomoshabinda yashiriladi.
 - **Albom filtri va scroll tuzatishi (`KidsSafeGalleryScreen.kt`):** Olib tashlangan albomda qotib qolish bartaraf etildi; tomoshabin yopilganda date header va Bento qatorini hisobga olgan aniq `mediaIndexToGridSlot` bo'yicha qaytadi.
+
+---
+
+## 2.7. v2.4 Funksional Paketi
+- **1 martalik Onboarding (`ui/kids/KidsOnboardingOverlay.kt`):** Faqat birinchi ochilishda (`kidsPrefs.isFirstLaunch`) 3 ta qisqa eslatma (1.5s bosib turish, xavfsiz qadash va taymer, tanlangan albomlar).
+- **2 daqiqa qolganda yumshoq ogohlantirish:** `KidsPreferencesManager.isTwoMinWarningEnabled` (default `true`) va `ParentSettingsScreen` da Switch. Galereya hamda to'liq ekran tomoshabinda `01:59..00:01` oralig'ida yumshoq amber ogohlantirish ko'rinadi.
+- **Uxlash ekranida `+5 / +10 daqiqa` uzaytirish:** `KidsPreferencesManager.isQuickExtendEnabled` (default `true`) va `ParentSettingsScreen` da Switch. Ikkala tugma ham barmoq izi/PIN bilan himoyalangan.
+- **Video Touch Lock (Ekranni muzlatish):** `KidsVideoPlayer` pastki panelida `TouchApp` tugmasi. Faollashganda barcha tap, seek, swipe (`userScrollEnabled = false`) va Back bloklanadi; yuqori o'ngdagi indikatorni **2 soniya bosib turish** orqali ochiladi.
+- **Video to'xtagan joyini eslab qolish (Resume):** `KidsPreferencesManager` da `video_positions_ms` (ko'pi bilan 100 ta video). Har 2 soniyada ijro payti va chiqishda saqlanadi; oxirgi 3 soniyada tugasa `0` ga tushiriladi.
 
 ---
 

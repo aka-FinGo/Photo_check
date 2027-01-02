@@ -48,7 +48,9 @@ import com.fingo.photocheck.ui.theme.PhotoCheckThemeTokens
 
 @Composable
 fun KidsSleepLockedScreen(
-    onUnlock: () -> Unit
+    onUnlock: () -> Unit,
+    showQuickExtend: Boolean = true,
+    onExtendMinutes: (Int) -> Unit = {}
 ) {
     val tokens = PhotoCheckThemeTokens.colors
     val infiniteTransition = rememberInfiniteTransition(label = "sleepMoonPulse")
@@ -164,13 +166,58 @@ fun KidsSleepLockedScreen(
             )
         }
 
-        // Bottom parent unlock action
+        // Bottom parent unlock actions
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (showQuickExtend) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = { onExtendMinutes(5) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = stringResource(R.string.sleep_extend_5),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { onExtendMinutes(10) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = stringResource(R.string.sleep_extend_10),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
             Button(
                 onClick = onUnlock,
                 shape = RoundedCornerShape(18.dp),

@@ -80,6 +80,9 @@ fun PhotoCheckApp(
     var timerLimitMinutes by remember { mutableIntStateOf(kidsPrefs.timerLimitMinutes) }
     var remainingSeconds by remember { mutableLongStateOf(timerLimitMinutes * 60L) }
     var isTimerExpired by remember { mutableStateOf(false) }
+    var showOnboarding by remember { mutableStateOf(kidsPrefs.isFirstLaunch) }
+    var isTwoMinWarningEnabled by remember { mutableStateOf(kidsPrefs.isTwoMinWarningEnabled) }
+    var isQuickExtendEnabled by remember { mutableStateOf(kidsPrefs.isQuickExtendEnabled) }
 
     var showParentSettings by remember { mutableStateOf(false) }
     var isClassicModeActive by remember { mutableStateOf(AppFeatures.ENABLE_SLIDEBOX && !kidsPrefs.isKidsMode) }
@@ -103,9 +106,9 @@ fun PhotoCheckApp(
         }
     }
 
-    // Live timer countdown for Kids Mode
-    LaunchedEffect(isKidsMode, isClassicModeActive, showParentSettings, timerLimitMinutes, isTimerExpired) {
-        if (isKidsMode && !isClassicModeActive && !showParentSettings && timerLimitMinutes > 0 && !isTimerExpired) {
+    // Live timer countdown for Kids Mode (paused during Onboarding and Parent Settings)
+    LaunchedEffect(isKidsMode, isClassicModeActive, showParentSettings, showOnboarding, timerLimitMinutes, isTimerExpired) {
+        if (isKidsMode && !isClassicModeActive && !showParentSettings && !showOnboarding && timerLimitMinutes > 0 && !isTimerExpired) {
             while (remainingSeconds > 0) {
                 delay(1000L)
                 remainingSeconds--
@@ -263,6 +266,16 @@ fun PhotoCheckApp(
                 remainingSeconds = timerLimitMinutes * 60L
                 isTimerExpired = false
             },
+            isTwoMinWarningEnabled = isTwoMinWarningEnabled,
+            onToggleTwoMinWarning = { enabled ->
+                isTwoMinWarningEnabled = enabled
+                kidsPrefs.isTwoMinWarningEnabled = enabled
+            },
+            isQuickExtendEnabled = isQuickExtendEnabled,
+            onToggleQuickExtend = { enabled ->
+                isQuickExtendEnabled = enabled
+                kidsPrefs.isQuickExtendEnabled = enabled
+            },
             onOpenClassicMode = {
                 if (AppFeatures.ENABLE_SLIDEBOX) {
                     isClassicModeActive = true
@@ -274,6 +287,13 @@ fun PhotoCheckApp(
                 showParentSettings = false
             }
         )
+    } else if (showOnboarding) {
+        com.fingo.photocheck.ui.kids.KidsOnboardingOverlay(
+            onDismiss = {
+                kidsPrefs.isFirstLaunch = false
+                showOnboarding = false
+            }
+        )
     } else if (!AppFeatures.ENABLE_SLIDEBOX || (isKidsMode && !isClassicModeActive)) {
         // 👶 KIDS SAFE GALLERY SCREEN
         KidsSafeGalleryScreen(
@@ -283,17 +303,27 @@ fun PhotoCheckApp(
             isTimerExpired = isTimerExpired,
             timerLimitMinutes = timerLimitMinutes,
             isScreenPinned = isScreenPinned,
+            showTwoMinWarning = isTwoMinWarningEnabled,
+            showQuickExtend = isQuickExtendEnabled,
             onToggleScreenPinning = onToggleScreenPinning,
             onRequestBiometricAuth = onRequestBiometricAuth,
             onSetImmersiveMode = onSetImmersiveMode,
+            onGetVideoPosition = { videoId -> kidsPrefs.getVideoPositionMs(videoId) },
+            onSaveVideoPosition = { videoId, posMs -> kidsPrefs.saveVideoPositionMs(videoId, posMs) },
             onOpenParentSettings = {
-                onRequestBiometricAuth("Ota-ona Sozlamalari") {
+                onRequestBiometricAuth("Ota-ona sozlamalari") {
                     showParentSettings = true
                 }
             },
             onUnlockTimerRequest = {
-                onRequestBiometricAuth("Taymerni Ochish") {
+                onRequestBiometricAuth("Taymerni ochish") {
                     remainingSeconds = (if (timerLimitMinutes > 0) timerLimitMinutes else 30) * 60L
+                    isTimerExpired = false
+                }
+            },
+            onExtendTimerMinutes = { extraMinutes ->
+                onRequestBiometricAuth("+$extraMinutes daqiqa qo'shish") {
+                    remainingSeconds = extraMinutes * 60L
                     isTimerExpired = false
                 }
             }

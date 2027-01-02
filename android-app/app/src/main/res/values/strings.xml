@@ -33,6 +33,27 @@
     <string name="sleep_subtitle">Bugungi tomosha vaqti tugadi. Ko\'zlaringizni dam oldiring.</string>
     <string name="sleep_unlock_btn">Ota-ona ochishi</string>
     <string name="sleep_unlock_hint">Barmoq izi yoki PIN orqali</string>
+    <string name="sleep_extend_5">+5 daqiqa</string>
+    <string name="sleep_extend_10">+10 daqiqa</string>
+
+    <!-- v2.4 Onboarding, Warnings & Video Touch Lock -->
+    <string name="onboarding_title">Xush kelibsiz</string>
+    <string name="onboarding_subtitle">Ota-onalar uchun 3 ta qisqa eslatma</string>
+    <string name="onboarding_step1_title">Yashirin sozlamalar</string>
+    <string name="onboarding_step1_body">Ota-ona panelini ochish uchun \"Galereya\" yoki \"Albomlar\" sarlavhasini 1.5 soniya bosib turing.</string>
+    <string name="onboarding_step2_title">Xavfsiz ekran va taymer</string>
+    <string name="onboarding_step2_body">Qadash yoqilganda bola ilovadan chiqa olmaydi. Qadalmaganida odatdagidek qulay foydalanasiz.</string>
+    <string name="onboarding_step3_title">Faqat tanlangan albomlar</string>
+    <string name="onboarding_step3_body">Bolaga faqat ruxsat berilgan rasm va videolar ko\'rinadi. O\'chirish va tahrirlash yopiq.</string>
+    <string name="onboarding_start_btn">Tushunarli — Boshlash</string>
+    <string name="kids_two_min_warning_format">Yana %1$s qoldi</string>
+    <string name="parent_warn_two_min_title">2 daqiqa qolganda ogohlantirish</string>
+    <string name="parent_warn_two_min_subtitle">Vaqt tugashidan oldin yumshoq eslatma ko\'rsatadi</string>
+    <string name="parent_quick_extend_title">+5 / +10 daqiqa tugmalari</string>
+    <string name="parent_quick_extend_subtitle">Uxlash ekranidan vaqtni qisqa uzaytirish</string>
+    <string name="video_touch_lock">Ekranni muzlatish</string>
+    <string name="video_touch_unlock_hint">Ochish uchun 2s bosing</string>
+    <string name="video_resumed_hint">To\'xtagan joyidan davom etdi</string>
 
     <!-- Parent Settings -->
     <string name="parent_title">Sozlamalar</string>
